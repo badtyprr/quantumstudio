@@ -4,6 +4,20 @@
     "M099": "n \\operatorname{lg}(n) \\operatorname{lg}(\\operatorname{lg}(n))",
     "M116": "n(\\operatorname{lg}(n))^2 \\operatorname{lg}(\\operatorname{lg}(n))"
   },
+  "development_verification": {
+    "date": "2026-12-01",
+    "revalidated_date": "2026-12-11",
+    "implementation_commit": "01e01592f6c12bd79398a1d0120f4d5cd6690ce5",
+    "worker_sha256": "38bfdd5f9e56c444969635b5efb3e253bb7e594bc6e8c4226ec1f7ad107611d9",
+    "worker_process_checks": 4246,
+    "new_cost_regression_checks": 27,
+    "source_formulas": 170,
+    "bound_results": 278,
+    "cost_replay": "passed",
+    "standards_review_findings": 0,
+    "spec_review_findings": 0,
+    "release_verified": false
+  },
   "runs": {
     "previous": {
       "worker_sha256": "611adf4b137b0bfe3f8a5ec355dbc3d4e35792b24866cd640c8ffb6c08d51933",

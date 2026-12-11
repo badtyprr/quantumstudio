@@ -1397,6 +1397,27 @@ for args in ("n", "n,m"):
         for cost, expected in (("n", "1"), ("n^3", "0")):
             probe = f"replace(replace(({body}),g({args}),{cost}),h({args}),n^2)"
             assert data("quantum:" + probe)["copy_text"] == expected
+# The lesson's multiplication costs differ by one binary-length factor.
+# Keep these in the normal worker suite as well as the source-lesson replay.
+short_cost = r"n \operatorname{lg}(n) \operatorname{lg}(\operatorname{lg}(n))"
+long_cost = r"n(\operatorname{lg}(n))^2 \operatorname{lg}(\operatorname{lg}(n))"
+for cost, bound, expected in [
+    (short_cost, long_cost, "1"), (long_cost, short_cost, "0"),
+    (long_cost, long_cost, "1"),
+    ("bitlength(n)^100", "n^(1/2)", "1"),
+    ("n^(1/2)", "bitlength(n)^100", "0"),
+    ("bitlength(bitlength(n))^100", "bitlength(n)^(1/2)", "1"),
+    ("n+bitlength(n)^3", "n", "1"),
+    ("0", "bitlength(n)", "1"), ("bitlength(n)", "0", "0"),
+]:
+    assert data(f"quantum:{cost}=O({bound})")["copy_text"] == expected
+    assert data(f"quantum:{cost}!=O({bound})")["copy_text"] == str(1-int(expected))
+for formula in ("bitlength(n)=O(bitlength(m))", "n=O(n-bitlength(n))",
+                "bitlength(bitlength(bitlength(n)))=O(n)"):
+    record = data("quantum:" + formula)
+    assert "qbigorder(" in record["copy_text"]
+    for body in (record["copy_text"], record["display_text"]):
+        assert data("quantum:" + body)["copy_text"] == record["copy_text"]
 for formula in ("O(nm)", "O(n^c)", r"O(n(\operatorname{lg}(n))^2)", "g(n)+2=O(n^2)"):
     copied = data("quantum:" + formula)["copy_text"]
     assert "qbigorder(" in copied and data("quantum:" + copied)["copy_text"] == copied
