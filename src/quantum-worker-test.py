@@ -1397,6 +1397,23 @@ for args in ("n", "n,m"):
         for cost, expected in (("n", "1"), ("n^3", "0")):
             probe = f"replace(replace(({body}),g({args}),{cost}),h({args}),n^2)"
             assert data("quantum:" + probe)["copy_text"] == expected
+# M155 has an upper bound in the exponent, not a known leading constant.
+sieve_exponent = r"n^{1/3} (\operatorname{lg}(n))^{2/3}"
+sieve_bound = "2^{O(" + sieve_exponent + ")}"
+sieve_example = "2^{" + sieve_exponent + "}"
+for cost, bound, expected in [
+    (sieve_bound, "2^{n/2}", "1"), (sieve_bound, "n^2 2^{n/2}", "1"),
+    (sieve_example, "2^{n/2}", "1"), ("2^{n/2}", sieve_example, "0"),
+    ("n^100", sieve_example, "1"), (sieve_example, "n^100", "0"),
+    ("2^(n^(1/3))", sieve_example, "1"), (sieve_example, "2^(n^(1/3))", "0"),
+    ("2^(n^(1/3)/2)", "2^(n^(1/3)/3)", "0"),
+]:
+    assert data(f"quantum:{cost}=O({bound})")["copy_text"] == expected, (cost, bound)
+    assert data(f"quantum:{cost}!=O({bound})")["copy_text"] == str(1-int(expected))
+for cost, bound in [(sieve_bound, sieve_example), (sieve_bound, "n^100"),
+                    ("2^(O(n))", "2^n"), ("2^(O(m^(1/3)))", "2^n"),
+                    ("2^(bitlength(n))", "n^2"), ("2^(n^(1/3))", "2^(m^(1/2))")]:
+    assert "qbigorder(" in data(f"quantum:{cost}=O({bound})")["copy_text"], (cost, bound)
 # IBM-024 M149 and M153 compare trial count with total division work.
 for cost, bound, expected in [
     ("2^{n/2}", "n^2 2^{n/2}", "1"), ("n^2 2^{n/2}", "2^{n/2}", "0"),

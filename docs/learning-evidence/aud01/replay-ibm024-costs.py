@@ -155,4 +155,12 @@ for left, right, answer in [(trials, total, 1), (total, trials, 0),
         probe = f"{left}{op}O({right})"
         assert evaluate(probe)["copy_text"] == str(expected), probe
 
-print("Verified polynomial, bit-length and trial-division bounds, source costs, formal functions and cost witnesses.")
+# Keep the unknown constant in the number field sieve exponent.
+sieve = spans["M155"].strip("$").strip()
+for form in (sieve, evaluate(spans["M155"])["copy_text"]):
+    for bound in (trials, total):
+        assert evaluate(f"{form}=O({bound})")["copy_text"] == "1"
+        assert evaluate(f"{form}!=O({bound})")["copy_text"] == "0"
+    assert "qbigorder(" in evaluate(f"{form}=O(n^3)")["copy_text"]
+
+print("Verified polynomial, bit-length, trial-division and sieve bounds, source costs, formal functions and cost witnesses.")
