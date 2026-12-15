@@ -146,4 +146,13 @@ for cost, bound, answer in [
 for cost, bound in [("bitlength(n)", "bitlength(m)"), ("n", "n-bitlength(n)")]:
     assert "qbigorder(" in evaluate(f"{cost}=O({bound})")["copy_text"]
 
-print("Verified polynomial and bit-length bounds, source costs, formal functions and cost witnesses.")
+# M149 counts trial divisors and M153 includes the work per division.
+trials, division, total = [spans[key].strip("$")[2:-1] for key in ("M149", "M152", "M153")]
+product = f"{trials}*({division})"
+for left, right, answer in [(trials, total, 1), (total, trials, 0),
+                            (product, total, 1), (total, product, 1)]:
+    for op, expected in [("=", answer), ("!=", 1-answer)]:
+        probe = f"{left}{op}O({right})"
+        assert evaluate(probe)["copy_text"] == str(expected), probe
+
+print("Verified polynomial, bit-length and trial-division bounds, source costs, formal functions and cost witnesses.")

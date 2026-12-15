@@ -169,8 +169,8 @@ bool polynomialSymbols(const MathStructure &term,const MathStructure *&variable)
 // Positive-coefficient monomials in up to three independent input sizes.
 // On positive input sizes, roots and rational powers have exact growth exponents.
 using CostPowers = std::array<Number,3>;
-template<class AddFactor>
-bool costPowers(const MathStructure &factor,CostPowers &powers,const AddFactor &addFactor,const Number &scale) {
+template<class Powers,class AddFactor>
+bool costPowers(const MathStructure &factor,Powers &powers,const AddFactor &addFactor,const Number &scale) {
  const std::string operation=factor.isFunction() ? factor.function()->referenceName() : "";
  if(factor.isMultiplication() || operation=="qmul") {
   for(size_t i=0;i<factor.size();++i)if(!costPowers(factor[i],powers,addFactor,scale))return false;
@@ -180,18 +180,18 @@ bool costPowers(const MathStructure &factor,CostPowers &powers,const AddFactor &
   return factor.number().isRational() && !factor.number().isApproximate() && factor.number().isPositive();
  if(operation=="qsqrt")return costPowers(factor[0],powers,addFactor,scale/Number(2));
  if(factor.isPower() || operation=="qpower") {
-  if(!factor[1].isNumber())return false;
+  if(!factor[1].isNumber())return addFactor(factor,powers,scale);
   const Number &exponent=factor[1].number();
   if(!exponent.isRational() || exponent.isNegative() || exponent.isApproximate())return false;
   return costPowers(factor[0],powers,addFactor,scale*exponent);
  }
  return addFactor(factor,powers,scale);
 }
-template<class AddFactor>
-bool costSupport(const MathStructure &polynomial,std::vector<CostPowers> &terms,const AddFactor &addFactor) {
+template<class Powers,class AddFactor>
+bool costSupport(const MathStructure &polynomial,std::vector<Powers> &terms,const AddFactor &addFactor) {
  if(polynomial.isZero())return true;
  for(size_t i=0;i<(polynomial.isAddition() ? polynomial.size() : 1);++i) {
-  CostPowers powers{};
+  Powers powers{};
   if(!costPowers(polynomial.isAddition() ? polynomial[i] : polynomial,powers,addFactor,Number(1)))return false;
   terms.push_back(powers);
  }
@@ -256,31 +256,45 @@ bool polynomialCostBound(MathStructure &out,MathStructure cost,MathStructure bou
  EvaluationOptions exact=eo;exact.approximation=APPROXIMATION_EXACT;
  cost.eval(exact);bound.eval(exact);
  MathFunction *length=CALCULATOR->getFunction("qbitlength");
- if(cost.containsFunction(length) || bound.containsFunction(length)) {
+ const MathStructure *variable=NULL;
+ if(!polynomialSymbols(cost,variable) || !polynomialSymbols(bound,variable) ||
+    (!cost.isZero() && !cost.isRationalPolynomial()) || (!bound.isZero() && !bound.isRationalPolynomial())) {
+  // Order 2^(a*n) n^b lg(n)^c lg(lg(n))^d by (a,b,c,d).
+  using Growth = std::array<Number,4>;
   const MathStructure *input=NULL;
-  auto addLength=[&](const MathStructure &factor,CostPowers &powers,const Number &scale) {
+  auto addGrowth=[&](const MathStructure &factor,Growth &powers,const Number &scale) {
    const MathStructure *atom=&factor;
-   size_t depth=0;
-   while(atom->isFunction() && atom->function()==length && atom->size()==1) {
+   size_t depth=1;
+   Number weight=scale;
+   if(factor.isPower() || (factor.isFunction() && factor.function()->referenceName()=="qpower")) {
+    if(!factor[0].isNumber() || !factor[0].number().isTwo() || factor[0].number().isApproximate())return false;
+    depth=0;
+    atom=&factor[1];
+    if(atom->isMultiplication() && atom->size()==2 && (*atom)[0].isNumber()) {
+     const Number &rate=(*atom)[0].number();
+     if(!rate.isRational() || !rate.isPositive() || rate.isApproximate())return false;
+     weight*=rate;
+     atom=&(*atom)[1];
+    }
+   }
+   while(depth && atom->isFunction() && atom->function()==length && atom->size()==1) {
     if(++depth==powers.size())return false;
     atom=&(*atom)[0];
    }
    if(!atom->isUnknown() || (input && !atom->equals(*input)))return false;
    input=atom;
-   powers[depth]+=scale;
+   powers[depth]+=weight;
    return true;
   };
-  std::vector<CostPowers> numerator,denominator;
-  if(!costSupport(cost,numerator,addLength) || !costSupport(bound,denominator,addLength))return false;
+  std::vector<Growth> numerator,denominator;
+  if(!costSupport(cost,numerator,addGrowth) || !costSupport(bound,denominator,addGrowth))
+   return multivariateCostBound(out,cost,bound);
   // Every positive power of n eventually dominates every fixed power of
   // its bit length. The same holds between bit length and iterated bit length.
   out=numerator.empty() || (!denominator.empty() &&
       *std::max_element(numerator.begin(),numerator.end())<=*std::max_element(denominator.begin(),denominator.end())) ? 1 : 0;
   return true;
  }
- const MathStructure *variable=NULL;
- if(!polynomialSymbols(cost,variable) || !polynomialSymbols(bound,variable))return multivariateCostBound(out,cost,bound);
- if((!cost.isZero() && !cost.isRationalPolynomial()) || (!bound.isZero() && !bound.isRationalPolynomial()))return multivariateCostBound(out,cost,bound);
  MathStructure a=cost,b=bound;
  if(variable) {
   cost.coefficient(*variable,cost.degree(*variable),a);

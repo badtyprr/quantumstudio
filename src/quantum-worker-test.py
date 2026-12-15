@@ -1397,6 +1397,17 @@ for args in ("n", "n,m"):
         for cost, expected in (("n", "1"), ("n^3", "0")):
             probe = f"replace(replace(({body}),g({args}),{cost}),h({args}),n^2)"
             assert data("quantum:" + probe)["copy_text"] == expected
+# IBM-024 M149 and M153 compare trial count with total division work.
+for cost, bound, expected in [
+    ("2^{n/2}", "n^2 2^{n/2}", "1"), ("n^2 2^{n/2}", "2^{n/2}", "0"),
+    ("n^100*2^(n/2)", "2^n", "1"), ("2^n", "n^100*2^(n/2)", "0"),
+    ("2^(n/2)", "2^(n/3)", "0"), ("n^2+2^(n/2)", "2^(n/2)", "1"),
+    ("2^n*bitlength(n)", "n*2^n", "1"),
+]:
+    assert data(f"quantum:{cost}=O({bound})")["copy_text"] == expected
+    assert data(f"quantum:{cost}!=O({bound})")["copy_text"] == str(1-int(expected))
+for formula in ("2^n=O(2^m)", "2^(n^2)=O(2^n)", "2^(-n)=O(n)", "3^n=O(2^n)"):
+    assert "qbigorder(" in data("quantum:" + formula)["copy_text"]
 # The lesson's multiplication costs differ by one binary-length factor.
 # Keep these in the normal worker suite as well as the source-lesson replay.
 short_cost = r"n \operatorname{lg}(n) \operatorname{lg}(\operatorname{lg}(n))"
