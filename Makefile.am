@@ -757,10 +757,15 @@ EXTRA_DIST += docs/learning-evidence/aud01/ibm003-spectral-trace.json
 EXTRA_DIST += docs/learning-evidence/aud01/ibm004-interval-state.json
 
 EXTRA_DIST += windows/dev15-provider/offline_adapter.py windows/dev15-provider/test_offline_adapter.py \
-  windows/dev15-provider/fixtures.json docs/learning-evidence/dev15/provider-offline.md
+  windows/dev15-provider/fixtures.json docs/learning-evidence/dev15/provider-offline.md \
+  windows/dev15-provider/ibm_runtime_adapter.py windows/dev15-provider/test_ibm_runtime_adapter.py \
+  windows/dev15-provider/cudaq_async_adapter.py windows/dev15-provider/test_cudaq_async_adapter.py \
+  windows/dev15-provider/pulse_analog_adapter.py windows/dev15-provider/test_pulse_analog_adapter.py \
+  docs/learning-evidence/dev15/extended-offline-adapters.json
 TEST_EXTENSIONS = .py
 PY_LOG_COMPILER = python3 -B
-TESTS = windows/dev15-provider/test_offline_adapter.py
+TESTS = windows/dev15-provider/test_offline_adapter.py windows/dev15-provider/test_ibm_runtime_adapter.py \
+  windows/dev15-provider/test_cudaq_async_adapter.py windows/dev15-provider/test_pulse_analog_adapter.py
 EXTRA_DIST += docs/learning-evidence/dev13/qb028-qb029-header-controls.json
 EXTRA_DIST += windows/dev13-notebooks/test_provider_qasm.py
 EXTRA_DIST += docs/learning-evidence/aud01/ibm003-indexed-diagonal.json
