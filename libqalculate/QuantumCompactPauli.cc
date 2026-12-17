@@ -148,6 +148,77 @@ struct Stabilizers {
    if(search(0,weight,Pauli{n,0,0,0},matches))return result;
   throw std::invalid_argument("No compact Pauli correction matches the syndrome within the requested weight bound.");
  }
+ bool isStabilizer(const Pauli &input) const {
+  sameSize(input,generators[0]);
+  Pauli p=input;
+  for(unsigned k=2*n;k-->0;) if((p.x|(p.z<<n))&(Word(1)<<k)) {
+   if(basis[k].x || basis[k].z)p=product(p,basis[k]);
+   else return false;
+  }
+  return !p.x && !p.z && p.phase==0;
+ }
+ std::vector<std::pair<Pauli,Pauli>> logicalPairs() const {
+  if(rank==n)throw std::invalid_argument("Compact logical operators require at least one logical qubit.");
+  const unsigned cols=2*n;
+  std::vector<Word> rows;
+  rows.reserve(generators.size());
+  for(const auto &g:generators)rows.push_back(g.z|(g.x<<n));
+  std::vector<unsigned> pivotCols;
+  std::vector<bool> isPivot(cols,false);
+  unsigned r=0;
+  for(unsigned c=0;c<cols && r<rows.size();++c) {
+   unsigned found=rows.size();
+   for(unsigned i=r;i<rows.size();++i) if((rows[i]>>c)&1) {found=i;break;}
+   if(found==rows.size())continue;
+   std::swap(rows[r],rows[found]);
+   for(unsigned i=0;i<rows.size();++i) if(i!=r && ((rows[i]>>c)&1))rows[i]^=rows[r];
+   pivotCols.push_back(c);
+   isPivot[c]=true;
+   ++r;
+  }
+  if(r!=rank)throw std::runtime_error("Internal stabilizer rank mismatch while finding logical operators.");
+  Word coset[50]={};
+  for(unsigned k=0;k<cols;++k)coset[k]=basis[k].x|(basis[k].z<<n);
+  const Word mask=n==64 ? ~Word(0) : ((Word(1)<<n)-1);
+  std::vector<Pauli> reps;
+  reps.reserve(2*(n-rank));
+  for(unsigned f=0;f<cols;++f) {
+   if(isPivot[f])continue;
+   Word w=Word(1)<<f;
+   for(unsigned p=0;p<r;++p) if((rows[p]>>f)&1)w|=Word(1)<<pivotCols[p];
+   Word rem=w;
+   for(unsigned k=cols;k-->0;) if(rem&(Word(1)<<k)) {
+    if(coset[k])rem^=coset[k];
+    else {coset[k]=rem;reps.push_back(Pauli{n,rem&mask,rem>>n,0});break;}
+   }
+  }
+  if(reps.size()!=2*(n-rank))
+   throw std::runtime_error("Internal centralizer dimension mismatch while constructing logical operators.");
+  auto normalize=[](Pauli p) {
+   p.phase=parity(p.x&p.z) ? 3u : 0u;
+   return p;
+  };
+  std::vector<std::pair<Pauli,Pauli>> pairs;
+  pairs.reserve(n-rank);
+  while(!reps.empty()) {
+   Pauli a=normalize(reps.front());
+   reps.erase(reps.begin());
+   size_t partner=reps.size();
+   for(size_t j=0;j<reps.size();++j) if(!commutes(a,reps[j])) {partner=j;break;}
+   if(partner==reps.size())
+    throw std::runtime_error("Degenerate symplectic form on compact stabilizer quotient.");
+   Pauli b=normalize(reps[partner]);
+   reps.erase(reps.begin()+partner);
+   pairs.push_back({a,b});
+   for(auto &c:reps) {
+    const bool flipA=!commutes(c,b), flipB=!commutes(c,a);
+    if(flipA)c=product(c,a);
+    if(flipB)c=product(c,b);
+    c=normalize(c);
+   }
+  }
+  return pairs;
+ }
 
 };
 class CompactFunction:public MathFunction {
@@ -187,6 +258,14 @@ public:
       syndrome.addChild(MathStructure(index.number().bitGet(bit)));
     }
     out=value(group.correction(syndrome,integer(args[2],3)));
+   } else if(op=="qcompactisstabilizer") {
+    out=MathStructure(int(group.isStabilizer(read(args[1]))));
+   } else if(op=="qcompactlogicals") {
+    out.clearVector();
+    for(const auto &pair:group.logicalPairs()) {
+     out.addChild(value(pair.first));
+     out.addChild(value(pair.second));
+    }
    } else {
     Pauli error=read(args[1]);sameSize(error,group.generators[0]);out.clearVector();
     for(const auto &g:group.generators)out.addChild(MathStructure(int(!commutes(g,error))));
@@ -197,6 +276,6 @@ public:
 };
 }
 void registerQuantumCompactPauli(Calculator &calculator) {
- for(const auto &entry:{std::pair<const char *,int>("qcompactpauli",4),{"qcompactmultiply",2},{"qcompactcommutes",2},{"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},{"qcompactcorrection",3}})
+ for(const auto &entry:{std::pair<const char *,int>("qcompactpauli",4),{"qcompactmultiply",2},{"qcompactcommutes",2},{"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},{"qcompactcorrection",3},{"qcompactisstabilizer",2},{"qcompactlogicals",1}})
   calculator.addFunction(new CompactFunction(entry.first,entry.second));
 }

@@ -309,7 +309,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qentropybase",2},
  {"qexp",1},
  {"qexpect",2},
- {"qheigenvalues",1},{"qheigenvectors",1},
+ {"qheigenvalues",1},{"qheigenvectors",1},{"qhgeigenvalues",2},{"qhgeigenvectors",2},{"qhgeigenvaluesreg",3},{"qhgeigenvectorsreg",3},
  {"qfcreate",2},
  {"qfdestroy",2},
  {"qfeedforward",5},
@@ -368,7 +368,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qpaulivec",1},
  {"qpauliword",4},
  {"qcompactpauli",4},{"qcompactmultiply",2},{"qcompactcommutes",2},
- {"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},{"qcompactcorrection",3},
+ {"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},{"qcompactcorrection",3},{"qcompactisstabilizer",2},{"qcompactlogicals",1},
  {"qunpaulivec",1},
  {"qptranspose",2},
  {"qptransposedim",3},
@@ -1606,6 +1606,8 @@ class Parser {
     if(name=="compact_distance")name="qcompactdistance";
     if(name=="compact_syndrome")name="qcompactsyndrome";
     if(name=="compact_correction")name="qcompactcorrection";
+    if(name=="compact_is_stabilizer")name="qcompactisstabilizer";
+    if(name=="compact_logicals")name="qcompactlogicals";
     if(name=="stabilizer_projector")name="qstabilizerprojector";
     if(name=="stabilizer_dimension")name="qstabilizerdimension";
     if(name=="stabilizer_distance")name="qstabilizerdistance";
@@ -1652,7 +1654,9 @@ class Parser {
     if(name=="spectralnorm") name="qspectralnorm";
     if(name=="frobeniusnorm") name="qfrobeniusnorm";
     if(name=="expect") name="qexpect";
-    if(name=="heigenvalues" || name=="heigenvectors") name="q"+name;
+    if(name=="heigenvalues" || name=="heigenvectors" || name=="hgeigenvalues" || name=="hgeigenvectors") name="q"+name;
+    if(name=="hgeigenvalues_reg") name="qhgeigenvaluesreg";
+    if(name=="hgeigenvectors_reg") name="qhgeigenvectorsreg";
     if(name=="purity") name="qpurity";
     if(name=="entropy") name="qentropy";
     if(name=="schmidt_coeffs") name="qschmidt";

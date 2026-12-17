@@ -66,4 +66,27 @@ for name in ('heigenvalues', 'heigenvectors'):
     for bad in ('[1,2;0,1]', '[1,2,3;4,5,6]', '[x,0;0,1]', '[inf,0;0,1]',
                 'qidentity(65)', '2'):
         evaluate(name + '(' + bad + ')', False)
+
+# Generalized Hermitian eigensystem checks (DEV-12): IBM-092 Krylov & regularized rank-deficient overlap.
+krylov_h = 'transpose([1,4,17;0,-1,-8;0,0,1])*[4,-1,0;-1,4,-1;0,-1,4]*[1,4,17;0,-1,-8;0,0,1]'
+krylov_s = 'transpose([1,4,17;0,-1,-8;0,0,1])*[1,4,17;0,-1,-8;0,0,1]'
+kvals = evaluate(f'hgeigenvalues({krylov_h},{krylov_s})')
+kvecs = evaluate(f'hgeigenvectors({krylov_h},{krylov_s})')
+assert kvals['approximate'] and kvecs['approximate']
+assert (kvals['rows'], kvals['columns']) == (3, 1) and (kvecs['rows'], kvecs['columns']) == (3, 3)
+k_expected = [4 - math.sqrt(2), 4.0, 4 + math.sqrt(2)]
+for k in range(3):
+    assert abs(cells(kvals)[k][0] - k_expected[k]) < 1e-6
+    replay = evaluate(kvals['copy_text'])
+    assert abs(cells(replay)[k][0] - k_expected[k]) < 1e-6
+rvals = evaluate('hgeigenvalues_reg([8,0,0;0,3,0;0,0,5],[4,0,0;0,1,0;0,0,0],1e-8)')
+rvecs = evaluate('hgeigenvectors_reg([8,0,0;0,3,0;0,0,5],[4,0,0;0,1,0;0,0,0],1e-8)')
+assert (rvals['rows'], rvals['columns']) == (2, 1) and (rvecs['rows'], rvecs['columns']) == (3, 2)
+assert abs(cells(rvals)[0][0] - 2.0) < 1e-9 and abs(cells(rvals)[1][0] - 3.0) < 1e-9
+for rres in (rvals, rvecs):
+    replay = evaluate(rres['copy_text'])
+    assert (replay['rows'], replay['columns']) == (rres['rows'], rres['columns'])
+for bad in ('hgeigenvalues([1,0;0,1],[1,0;0,0])', 'hgeigenvalues_reg([1,0;0,1],[1,0;0,-1],1e-6)',
+            'hgeigenvalues_reg([1,0;0,1],[1,0;0,1],0)'):
+    evaluate(bad, False)
 print('PASS:', checks, 'Hermitian eigensystem worker requests')

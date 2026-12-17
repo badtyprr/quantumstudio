@@ -131,7 +131,48 @@ int main() {try {
  for(const auto &loop:loops)for(const auto &g:all)equal("qcompactcommutes("+loop+","+g+")","1");
  for(unsigned a=0;a<4;++a)for(unsigned b=0;b<4;++b)
   equal("qcompactcommutes("+loops[a]+","+loops[b]+")",((a+2)%4==b)?"0":"1");
- for(const auto &bad:{"qcompactpauli(0,0,0,0)","qcompactpauli(26,0,0,0)","qcompactpauli(18,262144,0,0)","qcompactpauli(18,0,0,4)","qcompactpauli(18,0,0,1/2)","qcompactrank(vector([1,1,0,0],[1,0,1,0]))","qcompactrank(vector([1,0,0,2]))","qcompactrank(vector([1,0,0,1]))","qcompactrank(vector([1,1,0,0],[1,1,0,2]))","qcompactmultiply([1,0,0,0],[2,0,0,0])","qcompactdistance(vector([1,0,0,0]),0)","qcompactdistance(vector([1,0,1,0]),3)"})rejects(bad);
+ for(const auto &bad:{"qcompactpauli(0,0,0,0)","qcompactpauli(26,0,0,0)","qcompactpauli(18,262144,0,0)","qcompactpauli(18,0,0,4)","qcompactpauli(18,0,0,1/2)","qcompactrank(vector([1,1,0,0],[1,0,1,0]))","qcompactrank(vector([1,0,0,2]))","qcompactrank(vector([1,0,0,1]))","qcompactrank(vector([1,1,0,0],[1,1,0,2]))","qcompactmultiply([1,0,0,0],[2,0,0,0])","qcompactdistance(vector([1,0,0,0]),0)","qcompactdistance(vector([1,0,1,0]),3)","qcompactlogicals(vector([1,0,1,0]))","qcompactisstabilizer(vector([1,0,1,0]),[2,0,0,0])"})rejects(bad);
+ // Compact stabilizer membership and symplectic logical-pair generation (DEV-11).
+ auto checkLogicals=[&](const std::string &gexpr,unsigned qubits,unsigned logicals,const std::string &genCheck) {
+  std::string lexpr="qcompactlogicals("+gexpr+")";
+  MathStructure out=calculator.calculate(lexpr,eo);
+  if(!out.isMatrix() || out.rows()!=2*logicals || out.columns()!=4)throw std::runtime_error("Unexpected logical pair shape");
+  ++checks;
+  for(unsigned i=0;i<logicals;++i) {
+   std::string xi="row("+lexpr+","+std::to_string(2*i+1)+")", zi="row("+lexpr+","+std::to_string(2*i+2)+")";
+   equal("qcompactmultiply("+xi+","+xi+")",compact(qubits,0,0,0));
+   equal("qcompactmultiply("+zi+","+zi+")",compact(qubits,0,0,0));
+   equal("qcompactisstabilizer("+gexpr+","+xi+")","0");
+   equal("qcompactisstabilizer("+gexpr+","+zi+")","0");
+   equal("qcompactcommutes("+xi+","+genCheck+")","1");
+   equal("qcompactcommutes("+zi+","+genCheck+")","1");
+   for(unsigned j=0;j<logicals;++j) {
+    std::string xj="row("+lexpr+","+std::to_string(2*j+1)+")", zj="row("+lexpr+","+std::to_string(2*j+2)+")";
+    equal("qcompactcommutes("+xi+","+xj+")","1");
+    equal("qcompactcommutes("+zi+","+zj+")","1");
+    equal("qcompactcommutes("+xi+","+zj+")",i==j ? "0" : "1");
+   }
+  }
+ };
+ // 3-qubit repetition code [[3,1,1]], 5-qubit code [[5,1,3]], 7-qubit Steane [[7,1,3]], 18-qubit toric [[18,2,3]], 19-qubit color [[19,1,5]].
+ checkLogicals(repetition,3,1,compact(3,0,6));
+ equal("qcompactisstabilizer("+repetition+","+compact(3,0,5)+")","1");
+ equal("qcompactisstabilizer("+repetition+","+compact(3,0,5,2)+")","0");
+ equal("qcompactisstabilizer("+repetition+","+compact(3,1,0)+")","0");
+ equal(translateQuantum("compact_is_stabilizer(vector(compact_pauli(ZZI),compact_pauli(IZZ)),compact_multiply(compact_pauli(ZII),compact_pauli(ZZI)))"),"0");
+ equal("qcompactisstabilizer("+repetition+",qcompactmultiply("+compact(3,4,0)+",qcompactcorrection("+repetition+",qcompactsyndrome("+repetition+","+compact(3,4,0)+"),1)))","1");
+ equal("qcompactisstabilizer("+repetition+",qcompactmultiply("+compact(3,3,0)+",qcompactcorrection("+repetition+",qcompactsyndrome("+repetition+","+compact(3,3,0)+"),1)))","0");
+ checkLogicals("vector("+perfect[0]+","+perfect[1]+","+perfect[2]+","+perfect[63]+")",5,1,perfect[0]);
+ std::vector<std::string> steane={compact(7,120,0),compact(7,102,0),compact(7,85,0),compact(7,0,120),compact(7,0,102),compact(7,0,85)};
+ checkLogicals(vector(steane),7,1,steane[0]);
+ checkLogicals(group,18,2,all[0]);
+ for(const auto &l:loops)equal("qcompactisstabilizer("+group+","+l+")","0");
+ equal("qcompactisstabilizer("+group+","+all[0]+")","1");
+ equal("qcompactisstabilizer("+group+",qcompactmultiply("+all[0]+","+all[1]+"))","1");
+ checkLogicals(vector(color),19,1,color[0]);
+ MathStructure natLog=calculator.calculate(translateQuantum("compact_logicals(vector(compact_pauli(ZZI),compact_pauli(IZZ)))"),eo);
+ if(!natLog.isMatrix() || natLog.rows()!=2 || natLog.columns()!=4)throw std::runtime_error("compact_logicals alias failed");
+ ++checks;
  equal(compact(25,33554431,33554431,3),"[25,33554431,33554431,3]");
  std::cout<<"PASS: "<<checks<<" compact Pauli checks\n";return 0;
 }catch(const std::exception &e) {std::cerr<<e.what()<<'\n';return 1;}}

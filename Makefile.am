@@ -834,3 +834,5 @@ EXTRA_DIST += windows/dev13-notebooks/contracts/ibm070.json windows/dev13-notebo
 EXTRA_DIST += docs/learning-evidence/dev16/include-directive-coordinates.json
 EXTRA_DIST += docs/learning-evidence/dev16/lowering-emission-locations.json
 EXTRA_DIST += docs/learning-evidence/aud01/ibm024-bitlength-cost-bounds.json
+EXTRA_DIST += docs/learning-evidence/dev11/compact-logical-operators.json
+EXTRA_DIST += docs/learning-evidence/dev12/generalized-eigensystem.json
