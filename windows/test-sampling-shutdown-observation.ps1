@@ -12,7 +12,7 @@ $temporarilyUnavailable = {
     return $Process.MainModule.FileName
 }.GetNewClosure()
 & $test -Distribution $Distribution -ReportDirectory (Join-Path $ReportDirectory 'unavailable') -ReadProcessPath $temporarilyUnavailable
-$missing = @(Get-Content -LiteralPath (Join-Path $ReportDirectory 'unavailable/observations.json') -Raw | ConvertFrom-Json | Where-Object { !$_.processPath })
+$missing = @((Get-Content -LiteralPath (Join-Path $ReportDirectory 'unavailable/observations.json') -Raw | ConvertFrom-Json) | Where-Object { !$_.processPath })
 if ($missing.Count -ne 3) { throw 'Unavailable-path regression did not exercise every timing.' }
 
 $mismatchDirectory = Join-Path $ReportDirectory 'mismatch'
