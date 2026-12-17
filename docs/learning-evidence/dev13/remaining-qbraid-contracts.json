@@ -1,0 +1,94 @@
+{
+  "task": "DEV-13",
+  "scope": "Selected-cell local notebook execution contracts for previously uncovered qBraid notebooks (qb016, qb022, qb024, qb025, qb031, qb032, qb033)",
+  "date": "2026-12-17",
+  "base_revision": "5373e2b1",
+  "contracts": {
+    "qb016": {
+      "profile": "qir-win-py312",
+      "selected_cells": [
+        8
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/qbraid_qir_sim_batch_jobs.ipynb",
+      "source_sha256": "b98d5095d707a0e19ec063a59bc0bff02aa75c134ef814406552d4c8b840a7f5",
+      "contract_sha256": "3a25ea703741c20620feb1e8e0c2a7267013c544b5df71b3e1a8108949e970ad",
+      "witness_sha256": "56124e12ae1401ac581d3fea9120d66a4686543f9863c138550ad1ce53068d7a",
+      "live_run_state": "succeeded"
+    },
+    "qb022": {
+      "profile": "qiskit-aer-win-py312",
+      "selected_cells": [
+        5
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_batch_jobs.ipynb",
+      "source_sha256": "586ad421664e4fe76b172cdb80165efb55a8ec9a82bd2c648911a773e02e0c15",
+      "contract_sha256": "e469214459233d16a9181418ea21899e70136f6eb84483ca0c33c3206aff6125",
+      "witness_sha256": "94c15b4a39a8ad4e1ae0e73c7d4f677705621e6becb7181dfd94456ad26e25fe",
+      "live_run_state": "succeeded"
+    },
+    "qb024": {
+      "profile": "transpiler-win-py312",
+      "selected_cells": [
+        14,
+        15,
+        20,
+        21
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_qbraid_provider_aws_devices.ipynb",
+      "source_sha256": "421214ae6b2701d8bdd3c721741d17bd70a4709c617766dcf3f9472622565dd9",
+      "contract_sha256": "182af48b13f9691cb3868ced8734132122bbe9352660c9e52c7754347f93dd57",
+      "witness_sha256": "d6a57cde5b271ede7675d2daf3bdc405a93d3aef75c69a403a43be8d768bf67c",
+      "live_run_state": "succeeded"
+    },
+    "qb025": {
+      "profile": "qiskit-aer-win-py312",
+      "selected_cells": [
+        5
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/quobly_alloy_forge_quickstart.ipynb",
+      "source_sha256": "d3e806a15eca86f9c7e92120faa3319b2b9639e2409f497015f2b436817cf66c",
+      "contract_sha256": "9393409f76ef5428c9be89b4c968a8994e140844942abddb26517e09946d3f9a",
+      "witness_sha256": "74141595dab1e05715ef67f75b3066918e3468e4cc7f75b854d60c4e67d9c5ed",
+      "live_run_state": "succeeded"
+    },
+    "qb031": {
+      "profile": "qiskit-aer-win-py312",
+      "selected_cells": [
+        6
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_qiskit_provider.ipynb",
+      "source_sha256": "67bf6c500057d145871e8549aabf60cbad6084904a4ccc51379b204315a654b8",
+      "contract_sha256": "2bc0202dfb53cf6d93afab5241ef7bf3d886131d831a7e3170fd1a6bb9d6bcc8",
+      "witness_sha256": "08f7cd4fd05e85a46bd27ce69234bfd2fa26011102a93205a16fe3b7125c7ab5",
+      "live_run_state": "succeeded"
+    },
+    "qb032": {
+      "profile": "transpiler-win-py312",
+      "selected_cells": [
+        6
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_quantinuum_provider.ipynb",
+      "source_sha256": "f6ab8127957d977bb43ade4f63227512852ce2c950adf53fe515e3bf796c5535",
+      "contract_sha256": "b989b89f5aa5afb2f21a40f64f95adfcfd34427f9f848670f65509d22456cd53",
+      "witness_sha256": "5abd3e8b7f30a5f1e1924ec6523eec6c3d7d995884dac44f707050ffbd29c7d8",
+      "live_run_state": "succeeded"
+    },
+    "qb033": {
+      "profile": "transpiler-win-py312",
+      "selected_cells": [
+        6
+      ],
+      "source_url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_rigetti_provider.ipynb",
+      "source_sha256": "8423a941b6145ace8ba6e2242aeac13fabd8c3aeb815623126ba76d715ee5b1c",
+      "contract_sha256": "7b48784cbedab609d9a02d661ce7e6d9c49ce3363e61cf49d001e899a178baed",
+      "witness_sha256": "03a1d00ad0089fe7194e3560cc858a447bc13c3301b9c355ac87c73d626ec0b6",
+      "live_run_state": "succeeded"
+    }
+  },
+  "verification": {
+    "live_contracts_succeeded": 7,
+    "test_execution_passed": 92,
+    "test_package_notebooks_passed": 1
+  },
+  "external_exclusions": "Remote API authentication, device discovery, paid hardware submission, and plotted job histograms remain explicitly excluded per contract."
+}
