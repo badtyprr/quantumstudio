@@ -52,12 +52,31 @@ class SourceImportBridgeTests {
   string bad=Path.Combine(nested,"bad \u03ba.inc");
   File.WriteAllText(entry,"OPENQASM 3; include \"stdgates.inc\"; include \"helper.qasm\";",new UTF8Encoding(false));
   File.WriteAllText(helper,"// nested wrapper\ninclude \"sub dir/bad \u03ba.inc\";",new UTF8Encoding(false));
-  string[] bodies={"qubit q;\n  for int i in [0:0:2] { x q; }","bool b;\n  b += true;","int n=1;\nbit[2] b;\n  b=bit[2](n);","int n=1;\n  bit[2] b=bit[2](n);","qubit q;\n  x[1ns] q;"};
-  string[] messages={"For-loop range step must not be zero.","Boolean compound assignments are not yet supported.","Integer-to-bit casts require equal explicit widths.","Integer-to-bit casts require equal explicit widths.","Timed gates are not supported."};
+  string[] bodies={
+   "qubit q;\n  for int i in [0:0:2] { x q; }",
+   "bool b;\n  b += true;",
+   "int n=1;\nbit[2] b;\n  b=bit[2](n);",
+   "int n=1;\n  bit[2] b=bit[2](n);",
+   "qubit q;\n  x[1ns] q;",
+   "def f(bit[2] b) { }\nqubit q;\nbit c;\nc = measure q;\n  f(c);",
+   "qubit q;\nbit[2] c;\nc[0] = measure q;\nint[8] n = 2;\n  for int[8] i in [c:n] { }",
+   "qubit[2] q;\n  bool b = measure q;"
+  };
+  int[] lines={4,4,5,4,4,7,7,4};
+  string[] messages={
+   "For-loop range step must not be zero.",
+   "Boolean compound assignments are not yet supported.",
+   "Integer-to-bit casts require equal explicit widths.",
+   "Integer-to-bit casts require equal explicit widths.",
+   "Timed gates are not supported.",
+   "Classical assignment or condition width mismatch.",
+   "Cast bit operands explicitly before integer arithmetic.",
+   "Register sizes of q and _boolean_measurement do not match"
+  };
   for(int i=0;i<bodies.Length;++i) {
    File.WriteAllText(bad,"OPENQASM 3;\ninclude \"stdgates.inc\";\n"+bodies[i],new UTF8Encoding(true));
    try{history.ImportSource(QasmImport.CompileSource(entry,false,true,true),false);throw new Exception("Invalid lowering accepted.");}
-   catch(InvalidDataException error){Check(error.Message.Contains("sub dir/bad \u03ba.inc:"+(i==2?5:4)+":3: "+messages[i]) && history.Serialize()==imported && history.CanUndo && history.CanRedo);}
+   catch(InvalidDataException error){Check(error.Message.Contains("sub dir/bad \u03ba.inc:"+lines[i]+":3: "+messages[i]) && history.Serialize()==imported && history.CanUndo && history.CanRedo);}
   }
   File.WriteAllText(bad,"// old module\r\n  OPENQASM 2;",new UTF8Encoding(true));
   foreach(bool classical in new[]{false,true}) {

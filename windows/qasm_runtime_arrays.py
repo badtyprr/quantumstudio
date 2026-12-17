@@ -2,7 +2,7 @@
 import copy
 from dataclasses import dataclass, fields, is_dataclass
 import openqasm3.ast as ast
-from qasm_source_diagnostics import error_at
+from qasm_source_diagnostics import error_at, copy_span
 from qasm_runtime_wires import SourceQuantumRegisterView
 from pyqasm.expressions import Qasm3ExprEvaluator
 
@@ -228,7 +228,9 @@ def lower_arrays(program):
         for statement in program.statements:remember(statement);scan(statement)
         if before==selected:break
     if not selected:return []
-    if len(selected)>4096:raise ValueError('Runtime storage exceeds 4096 array declarations.')
+    if len(selected)>4096:
+        overflow=[s for s in program.statements if isinstance(s,ast.ClassicalDeclaration) and isinstance(s.type,ast.ArrayType) and s.identifier.name in selected][4096]
+        raise error_at(overflow,'Runtime storage exceeds 4096 array declarations.')
     constants.clear()
 
     def marker(info, indices, source, prefix=False):
@@ -383,7 +385,7 @@ def lower_arrays(program):
         values = flatten(statement.init_expression, dimensions) if statement.init_expression is not None else [None] * size
         for target, value in zip(backing, values):
             if boolean and value is not None: value = ast.Cast(type=ast.BoolType(), argument=value)
-            result.append(ast.ClassicalDeclaration(type=copy.deepcopy(element), identifier=ast.Identifier(target), init_expression=value))
+            result.append(copy_span(ast.ClassicalDeclaration(type=copy.deepcopy(element), identifier=ast.Identifier(target), init_expression=value), statement))
     program.statements[:] = result
     return allocations
 

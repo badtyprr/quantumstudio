@@ -1,0 +1,103 @@
+{
+  "task": "DEV-16d",
+  "scope": "Synthesized lowering, subroutine, array, bit-alias, and emission diagnostic coordinates across nested OpenQASM includes",
+  "date": "2026-12-17",
+  "base_revision": "fe344037e622c5eb4962b6bef6aa90abbb8167fa",
+  "frozen_compiler_sha256": "21c2c80c84be08185c701fac8ed6de0412486bec1388b4aa094fc82af597979b",
+  "source_sha256": {
+    "windows/qasm-import.py": "1806319518d06f9b7f970b597de90d79808eecd2a733e1361386e17ca704a0de",
+    "windows/qasm_runtime_arrays.py": "2004bc2a2cbd91249eb4a0d379950bc25708087b5a0ad0749242f16346b4277a",
+    "windows/qasm_runtime_bit_aliases.py": "a1ddf1a275d9d66594163adc97012634aca4ef013c72e6e9ad34e0de0d002908",
+    "windows/qasm_runtime_subroutines.py": "2a8189fee0e04f0b8f893b8826da80f7fdd41e23db33965eba742d8f81dd9925",
+    "windows/test-qasm-file-import.py": "838f6095862a16acdf842eac94b119e7c4a713c16e5927e7886c372b0ef294c3",
+    "windows/SourceImportBridgeTests.cs": "84376e61322f604c7fd81b6f1a17456b9332092c39c032f0a1a0ba0d1d7fa8e0"
+  },
+  "before_and_after_examples": [
+    {
+      "case": "subroutine_bit_arg_width",
+      "before": "main.qasm: Classical assignment or condition width mismatch.",
+      "after_source": "sub dir/synth κ.inc:7:3: Classical assignment or condition width mismatch.",
+      "after_frozen": "sub dir/synth κ.inc:7:3: Classical assignment or condition width mismatch."
+    },
+    {
+      "case": "for_range_bound_expression",
+      "before": "main.qasm: Cast bit operands explicitly before integer arithmetic.",
+      "after_source": "sub dir/synth κ.inc:7:3: Cast bit operands explicitly before integer arithmetic.",
+      "after_frozen": "sub dir/synth κ.inc:7:3: Cast bit operands explicitly before integer arithmetic."
+    },
+    {
+      "case": "array_to_bit_collection_loop",
+      "before": "main.qasm: '_qa_0_0'",
+      "after_source": "sub dir/synth κ.inc:7:3: Convert integer variables explicitly with bool(...) or bit[n](...) before using them as bits.",
+      "after_frozen": "sub dir/synth κ.inc:7:3: Convert integer variables explicitly with bool(...) or bit[n](...) before using them as bits."
+    },
+    {
+      "case": "boolean_measurement_declaration",
+      "before": "main.qasm: Register sizes of q and _boolean_measurement do not match for measurement operation",
+      "after_source": "sub dir/synth κ.inc:4:3: Register sizes of q and _boolean_measurement do not match for measurement operation",
+      "after_frozen": "sub dir/synth κ.inc:4:3: Register sizes of q and _boolean_measurement do not match for measurement operation"
+    },
+    {
+      "case": "bit_alias_slice_expression",
+      "before": "main.qasm: Cast bit operands explicitly before integer arithmetic.",
+      "after_source": "sub dir/synth κ.inc:6:11: Cast bit operands explicitly before integer arithmetic.",
+      "after_frozen": "sub dir/synth κ.inc:6:11: Cast bit operands explicitly before integer arithmetic."
+    }
+  ],
+  "verification": {
+    "test_qasm_file_import_methods_passed_source_and_frozen": [
+      "test_adapter_declaration_location_and_unchanged_stdin_message",
+      "test_adapter_runtime_gate_location_after_module_adaptation",
+      "test_box_declaration_locations",
+      "test_classical_file_contract",
+      "test_declaration_range_scope_locations",
+      "test_dependency_lowering_diagnostics",
+      "test_dependency_parser_diagnostic",
+      "test_dependency_semantic_diagnostic",
+      "test_emission_dependency_diagnostics",
+      "test_entry_suffix_parser_diagnostic",
+      "test_explicit_root_and_utf8_snapshot",
+      "test_explicit_saved_source_check",
+      "test_gate_arithmetic_locations",
+      "test_gate_modifier_errors_in_module",
+      "test_generated_qb004_modules",
+      "test_lowering_and_assignment_emission_locations",
+      "test_mixed_variable_limit_in_included_module",
+      "test_module_header_ast_diagnostic",
+      "test_module_mode_keeps_custom_duplicate_errors",
+      "test_module_version_checks",
+      "test_nested_include_and_module_header_coordinates",
+      "test_numeric_name_at_utf16_limit",
+      "test_numerical_loop_transfer_file_import",
+      "test_numerical_transfer_scope_rejections",
+      "test_option_errors",
+      "test_physical_wire_in_nested_include",
+      "test_published_u_file_contract",
+      "test_runtime_angle_cast_location",
+      "test_runtime_array_declaration_limit_location",
+      "test_stdin_remains_context_free",
+      "test_synthesized_lowering_and_emission_locations",
+      "test_timed_gate_rejection",
+      "test_validation_origin_file_locations"
+    ],
+    "source_import_bridge_checks_passed": 26,
+    "openqasm_suites_passed": {
+      "test-qasm-source-bundle.py": "35 tests OK",
+      "test-qasm-protocol.py": "6 branch, 86 process, 6 hook checks",
+      "test-qasm-arrays.py": "46 array import checks",
+      "test-qasm-import.py": "289 amplitude/density, 20 rejected, 134 frozen parity, 4 boundary checks",
+      "test-qasm-classical-expressions.py": "1910 checks",
+      "test-qasm-runtime-angles.py": "122 checks",
+      "test-qasm-runtime-gates.py": "161 checks",
+      "test-qasm-runtime-numeric.py": "337 checks",
+      "test-qasm-runtime-numeric-calls.py": "143 checks",
+      "test-qasm-runtime-wires.py": "270 checks",
+      "test-qasm-runtime-arrays.py": "430 checks",
+      "test-qasm-runtime-array-views.py": "492 checks",
+      "test-qasm-runtime-array-copies.py": "188 checks",
+      "test-qasm-runtime-collections.py": "376 checks",
+      "test-qasm-runtime-dynamic-collections.py": "241 checks"
+    },
+    "packaged_release_verification": "open"
+  }
+}

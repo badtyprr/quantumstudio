@@ -75,15 +75,17 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
     def for_loop(visitor, statement):
         bounds=statement.set_declaration
         if getattr(statement,'_quantum_runtime_for',False):
-            if any(isinstance(item,(ast.QubitDeclaration,ast.QuantumGateDefinition,ast.SubroutineDefinition)) for item in nodes(statement)):
-                raise ValueError('Global declarations are not allowed in runtime loops.')
-            captured=ast.RangeDefinition(start=normalize(visitor,bounds.start,typed=True),
-                                        end=normalize(visitor,bounds.end,typed=True),
-                                        step=normalize(visitor,bounds.step or ast.IntegerLiteral(1),typed=True))
+            for item in nodes(statement):
+                if isinstance(item,(ast.QubitDeclaration,ast.QuantumGateDefinition,ast.SubroutineDefinition)):
+                    raise error_at(item,'Global declarations are not allowed in runtime loops.')
+            with diagnostic_context(statement):
+                captured=ast.RangeDefinition(start=normalize(visitor,bounds.start,typed=True),
+                                            end=normalize(visitor,bounds.end,typed=True),
+                                            step=normalize(visitor,bounds.step or ast.IntegerLiteral(1),typed=True))
             for value in (captured.start,captured.end,captured.step):require_range_integer(value,statement)
-            proxy=ast.BranchingStatement(condition=ast.BooleanLiteral(True),if_block=statement.block,else_block=[])
+            proxy=copy_span(ast.BranchingStatement(condition=ast.BooleanLiteral(True),if_block=statement.block,else_block=[]),statement)
             compiled=branch(visitor,proxy,force=True)
-            return [ast.ForInLoop(type=statement.type,identifier=statement.identifier,set_declaration=captured,block=item.if_block) for item in compiled]
+            return [copy_span(ast.ForInLoop(type=statement.type,identifier=statement.identifier,set_declaration=captured,block=item.if_block),statement) for item in compiled]
         if not isinstance(bounds,ast.RangeDefinition):
             return original_for(visitor,statement)
         start=Qasm3ExprEvaluator.evaluate_expression(bounds.start)[0]
@@ -417,7 +419,8 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
             return result
         if isinstance(statement.type,RUNTIME_SCALAR_TYPES) and statement.identifier.name in runtime_integer_names:
             if getattr(statement,'_quantum_range_capture',False):
-                require_range_integer(normalize(visitor,statement.init_expression,typed=True),statement)
+                with diagnostic_context(statement):
+                    require_range_integer(normalize(visitor,statement.init_expression,typed=True),statement)
             boolean=isinstance(statement.type,ast.BoolType)
             size = ast.IntegerLiteral(1) if boolean else statement.type.size
             if size is not None and runtime(visitor,size):raise error_at(statement,'Integer widths must be compile-time constants.')
@@ -453,7 +456,7 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
             if isinstance(item,ast.Identifier) and item.name in visitor._global_creg_size_map:
                 visitor._is_branch_clbits.update((item.name,bit) for bit in range(visitor._global_creg_size_map[item.name]))
         if visitor._in_branching_statement >= 32:
-            raise ValueError('Classical circuit branches exceed 32 levels.')
+            raise error_at(statement, 'Classical circuit branches exceed 32 levels.')
         visitor._scope_manager.push_context(Context.BLOCK)
         visitor._scope_manager.push_scope({})
         visitor._scope_manager.increment_scope_level()
@@ -490,21 +493,22 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
             wire_adapter.require_integer_index(visitor,statement.index)
             return []
         mapping[QuantumSelectorTypeCheck]=selector_type
-        mapping[ArrayCopyStatement]=lambda statement: [] if visitor._check_only else [ArrayCopyStatement(destination=map_view(statement.destination,lambda value:normalize(visitor,value,typed=True)),sources=[map_view(view,lambda value:normalize(visitor,value,typed=True)) for view in statement.sources])]
-        mapping[ArrayReferenceCheck]=lambda statement: [] if visitor._check_only else [ArrayReferenceCheck(views=[map_view(view,lambda value:normalize(visitor,value,typed=True)) for view in statement.views],shapes=statement.shapes)]
+        mapping[ArrayCopyStatement]=lambda statement: [] if visitor._check_only else [copy_span(ArrayCopyStatement(destination=map_view(statement.destination,lambda value:normalize(visitor,value,typed=True)),sources=[map_view(view,lambda value:normalize(visitor,value,typed=True)) for view in statement.sources]), statement)]
+        mapping[ArrayReferenceCheck]=lambda statement: [] if visitor._check_only else [copy_span(ArrayReferenceCheck(views=[map_view(view,lambda value:normalize(visitor,value,typed=True)) for view in statement.views],shapes=statement.shapes), statement)]
         mapping[ast.EndStatement]=lambda statement: [] if visitor._check_only else [copy.deepcopy(statement)]
         return mapping
     def transfer(visitor, statement):
         if in_function(visitor):return (original_break if isinstance(statement,ast.BreakStatement) else original_continue)(visitor,statement)
         if not getattr(statement,"_quantum_loop_transfer",False):
-            raise ValueError("A loop transfer must target a runtime while loop.")
+            raise error_at(statement, "A loop transfer must target a runtime while loop.")
         return [] if visitor._check_only else [copy.deepcopy(statement)]
     def while_loop(visitor, statement):
         if in_function(visitor):return original_while(visitor,statement)
         # Compile one body, never evaluate or unroll its runtime condition here.
         # Branch compilation supplies the same scoped block and gate bookkeeping.
-        if any(isinstance(item,(ast.QubitDeclaration,ast.QuantumGateDefinition,ast.SubroutineDefinition)) for item in nodes(statement)):
-            raise ValueError('Global declarations are not allowed in runtime loops.')
+        for item in nodes(statement):
+            if isinstance(item,(ast.QubitDeclaration,ast.QuantumGateDefinition,ast.SubroutineDefinition)):
+                raise error_at(item,'Global declarations are not allowed in runtime loops.')
         proxy=copy_span(ast.BranchingStatement(condition=statement.while_condition,if_block=statement.block,else_block=[]),statement)
         compiled=branch(visitor,proxy,force=True)
         return [copy_span(ast.WhileLoop(while_condition=item.condition,block=item.if_block),statement) for item in compiled]
@@ -552,7 +556,7 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
                 if type(value) is not int:raise error_at(label,'Switch case labels must be integer constants.')
                 if value in seen:raise error_at(label,'Duplicate switch case value: '+str(value))
                 seen.add(value);values.append(value)
-            if not values:raise ValueError('Switch cases require at least one label.')
+            if not values:raise error_at(statement, 'Switch cases require at least one label.')
             cases.append((values,body.statements))
         bodies=[body for _,body in cases]+([] if statement.default is None else [statement.default.statements])
         for body in bodies:
@@ -567,7 +571,7 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
             for value in values:
                 match=ast.BinaryExpression(op=ast.BinaryOperator['=='],lhs=copy.deepcopy(target),rhs=ast.IntegerLiteral(value))
                 condition=match if condition is None else ast.BinaryExpression(op=ast.BinaryOperator['||'],lhs=condition,rhs=match)
-            tail=[ast.BranchingStatement(condition=condition,if_block=body,else_block=tail)]
+            tail=[copy_span(ast.BranchingStatement(condition=condition,if_block=body,else_block=tail), statement)]
         return branch(visitor,tail[0])
     def register_range(range_def, qreg_size, is_qubit_reg, op_node=None):
         # OpenQASM index ranges include their endpoint, unlike Python slices.
@@ -587,8 +591,8 @@ def unroll_preserving_phase(module, primitives, preserve_branches=False):
             value = -value
         if len(ctrls) not in (1,2):
             raise error_at(operation,"Controlled global phase currently supports one or two controls.")
-        return [ast.QuantumGate(modifiers=[], name=ast.Identifier("p" if len(ctrls)==1 else "cp"),
-                                arguments=[ast.FloatLiteral(value)], qubits=list(ctrls))]
+        return [copy_span(ast.QuantumGate(modifiers=[], name=ast.Identifier("p" if len(ctrls)==1 else "cp"),
+                                arguments=[ast.FloatLiteral(value)], qubits=list(ctrls)), operation)]
     QasmVisitor._visit_forin_loop = for_loop
     QasmVisitor._visit_phase_operation = phase
     QasmVisitor._visit_generic_gate_operation = source_gate
@@ -836,7 +840,7 @@ def resolve_integer_scopes(program):
                 block(statement.block,inner,depth+1,{name},loop_kind="for",origin=statement);result.append(statement)
             elif isinstance(statement,(ast.BreakStatement,ast.ContinueStatement)):
                 if loop_kind!="while":
-                    raise ValueError("Break and continue currently require an enclosing while loop; for-loop transfer lowering is not yet supported.")
+                    raise error_at(statement, "Break and continue currently require an enclosing while loop; for-loop transfer lowering is not yet supported.")
                 # Clear only scopes crossed by the transfer, from inner to outer.
                 for scope in reversed(cleanup+(local,)):
                     result.extend(clear(name) for name in reversed(scope))
@@ -881,8 +885,9 @@ def lower_boolean_measurements(program):
     name='_boolean_measurement';serial=0
     while name in used:serial+=1;name='_boolean_measurement_'+str(serial)
     changed=False
+    first_origin=None
     def block(body):
-        nonlocal changed
+        nonlocal changed,first_origin
         result=[]
         for statement in body:
             target=None;measurement=None
@@ -893,8 +898,9 @@ def lower_boolean_measurements(program):
             elif isinstance(statement,ast.QuantumMeasurementStatement) and isinstance(statement.target,ast.Identifier) and statement.target.name in booleans:
                 target=copy.deepcopy(statement.target);measurement=copy.deepcopy(statement);measurement.target=ast.Identifier(name)
             if measurement is not None:
-                changed=True;result.append(measurement)
-                result.append(ast.ClassicalAssignment(lvalue=target,op=ast.AssignmentOperator['='],rvalue=ast.Identifier(name)))
+                if first_origin is None:first_origin=statement
+                changed=True;result.append(copy_span(measurement,statement))
+                result.append(copy_span(ast.ClassicalAssignment(lvalue=target,op=ast.AssignmentOperator['='],rvalue=ast.Identifier(name)),statement))
                 continue
             if isinstance(statement,ast.BranchingStatement):block(statement.if_block);block(statement.else_block)
             elif isinstance(statement,ast.SwitchStatement):
@@ -906,7 +912,7 @@ def lower_boolean_measurements(program):
         body[:]=result
     block(program.statements)
     if not changed:return set()
-    program.statements.insert(0,ast.ClassicalDeclaration(type=ast.BitType(),identifier=ast.Identifier(name)))
+    program.statements.insert(0,copy_span(ast.ClassicalDeclaration(type=ast.BitType(),identifier=ast.Identifier(name)),first_origin))
     return {name}
 
 
@@ -976,18 +982,18 @@ def lower_for_transfers(program):
                         serial+=1;flag='_for_active_'+str(serial)
                         if flag not in used:used.add(flag);break
                     block(statement.block,flag)
-                    iteration=ast.WhileLoop(while_condition=ast.BooleanLiteral(True),block=statement.block+[ast.BreakStatement()])
-                    statement.block=[ast.BranchingStatement(condition=ast.Identifier(flag),if_block=[iteration],else_block=[])]
-                    declaration=ast.ClassicalDeclaration(type=ast.BoolType(),identifier=ast.Identifier(flag),init_expression=ast.BooleanLiteral(True))
-                    result.append(ast.CompoundStatement(statements=[declaration,statement]))
+                    iteration=copy_span(ast.WhileLoop(while_condition=ast.BooleanLiteral(True),block=statement.block+[copy_span(ast.BreakStatement(),statement)]),statement)
+                    statement.block=[copy_span(ast.BranchingStatement(condition=ast.Identifier(flag),if_block=[iteration],else_block=[]),statement)]
+                    declaration=copy_span(ast.ClassicalDeclaration(type=ast.BoolType(),identifier=ast.Identifier(flag),init_expression=ast.BooleanLiteral(True)),statement)
+                    result.append(copy_span(ast.CompoundStatement(statements=[declaration,statement]),statement))
                 else:
                     block(statement.block);result.append(statement)
             elif isinstance(statement,ast.WhileLoop):
                 block(statement.block);result.append(statement)
             elif target is not None and isinstance(statement,(ast.BreakStatement,ast.ContinueStatement)):
                 if isinstance(statement,ast.BreakStatement):
-                    result.append(ast.ClassicalAssignment(lvalue=ast.Identifier(target),op=ast.AssignmentOperator['='],rvalue=ast.BooleanLiteral(False)))
-                result.append(ast.BreakStatement())
+                    result.append(copy_span(ast.ClassicalAssignment(lvalue=ast.Identifier(target),op=ast.AssignmentOperator['='],rvalue=ast.BooleanLiteral(False)),statement))
+                result.append(copy_span(ast.BreakStatement(),statement))
             else:
                 for child in children(statement):block(child,target)
                 result.append(statement)
@@ -1228,41 +1234,42 @@ def convert(source, published_u=False, classical=False):
 
     steps = []
     for statement in statements:
-        if isinstance(statement, (ast.Include, ast.QubitDeclaration, ast.QuantumBarrier)):
-            continue
-        if isinstance(statement, ast.ClassicalDeclaration):
-            if not isinstance(statement.type, ast.BitType) or statement.init_expression is not None:
-                raise ValueError('Unresolved classical state remains after compilation.')
-            continue
-        angle = ''
-        if isinstance(statement, ast.QuantumGate):
-            if statement.duration is not None:
-                raise ValueError('Timed gates are not supported.')
-            steps.extend(gate_steps(statement, wire, published_u))
+        with diagnostic_context(statement):
+            if isinstance(statement, (ast.Include, ast.QubitDeclaration, ast.QuantumBarrier)):
+                continue
+            if isinstance(statement, ast.ClassicalDeclaration):
+                if not isinstance(statement.type, ast.BitType) or statement.init_expression is not None:
+                    raise ValueError('Unresolved classical state remains after compilation.')
+                continue
+            angle = ''
+            if isinstance(statement, ast.QuantumGate):
+                if statement.duration is not None:
+                    raise ValueError('Timed gates are not supported.')
+                steps.extend(gate_steps(statement, wire, published_u))
+                if len(steps) > 512:
+                    raise error_at(statement,'The compiled circuit exceeds the editor limit of 512 steps.')
+                continue
+            elif isinstance(statement, ast.QuantumPhase):
+                if statement.modifiers:
+                    if (len(statement.modifiers) != 1 or statement.modifiers[0].modifier != ast.GateModifierName.ctrl
+                            or statement.modifiers[0].argument.value != len(statement.qubits)):
+                        raise ValueError('Unresolved controlled global phase.')
+                    wires = [wire(q) for q in statement.qubits]
+                    if len(wires) not in (1,2) or len(set(wires)) != len(wires):
+                        raise ValueError('Controlled global phase currently supports one or two distinct controls.')
+                    gate, angle = ('P' if len(wires)==1 else 'CP'), number(statement.argument)
+                else:
+                    gate, angle, wires = 'GPhase', number(statement.argument), [0]
+            elif isinstance(statement, ast.QuantumReset):
+                gate, wires = 'Reset', [wire(statement.qubits)]
+            elif isinstance(statement, ast.QuantumMeasurementStatement):
+                gate, wires = 'Measure', [wire(statement.measure.qubit)]
+            else:
+                raise error_at(statement,'The editor cannot represent ' + type(statement).__name__ +
+                                 '. Runtime classical feedback, timing and pulse programs require a richer execution model.')
+            steps.append({'Gate': gate, 'Angle': angle, 'Wires': wires})
             if len(steps) > 512:
                 raise error_at(statement,'The compiled circuit exceeds the editor limit of 512 steps.')
-            continue
-        elif isinstance(statement, ast.QuantumPhase):
-            if statement.modifiers:
-                if (len(statement.modifiers) != 1 or statement.modifiers[0].modifier != ast.GateModifierName.ctrl
-                        or statement.modifiers[0].argument.value != len(statement.qubits)):
-                    raise ValueError('Unresolved controlled global phase.')
-                wires = [wire(q) for q in statement.qubits]
-                if len(wires) not in (1,2) or len(set(wires)) != len(wires):
-                    raise ValueError('Controlled global phase currently supports one or two distinct controls.')
-                gate, angle = ('P' if len(wires)==1 else 'CP'), number(statement.argument)
-            else:
-                gate, angle, wires = 'GPhase', number(statement.argument), [0]
-        elif isinstance(statement, ast.QuantumReset):
-            gate, wires = 'Reset', [wire(statement.qubits)]
-        elif isinstance(statement, ast.QuantumMeasurementStatement):
-            gate, wires = 'Measure', [wire(statement.measure.qubit)]
-        else:
-            raise error_at(statement,'The editor cannot represent ' + type(statement).__name__ +
-                             '. Runtime classical feedback, timing and pulse programs require a richer execution model.')
-        steps.append({'Gate': gate, 'Angle': angle, 'Wires': wires})
-        if len(steps) > 512:
-            raise error_at(statement,'The compiled circuit exceeds the editor limit of 512 steps.')
     return {'Version': 1, 'Qubits': count, 'Steps': steps}
 
 
@@ -1438,6 +1445,8 @@ def classical_expression(value, registers, expected_width=None, variables=None, 
         if isinstance(node,ast.BinaryExpression) and node.op.name in comparisons and (integer_value(node.lhs) or integer_value(node.rhs)):
             return {'Kind':'IntegerCompare','Operator':operations[node.op.name],'Left':integer(node.lhs,depth+1),'Right':integer(node.rhs,depth+1)},1
         if isinstance(node,(ast.Identifier,ast.IndexExpression)):
+            if hasattr(node,'_quantum_array') or (isinstance(node,ast.Identifier) and node.name in variables):
+                raise ValueError("Convert integer variables explicitly with bool(...) or bit[n](...) before using them as bits.")
             bits=classical_indices(node,registers);return {'Kind':'Read','Bits':bits},len(bits)
         if isinstance(node,(ast.IntegerLiteral,ast.BooleanLiteral,ast.BitstringLiteral)):
             value=int(node.value);size=width(node) or hint or max(1,value.bit_length())
@@ -1532,7 +1541,7 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
             if isinstance(statement.type,NUMERIC_TYPES):
                 name=statement.identifier.name;size=statement.type.size.value;kind='Float' if isinstance(statement.type,ast.FloatType) else 'Angle'
                 if name in numeric_variables:
-                    if numeric_variables[name][1:]!=(kind,size):raise ValueError('Inconsistent repeated numeric declaration.')
+                    if numeric_variables[name][1:]!=(kind,size):raise error_at(statement,'Inconsistent repeated numeric declaration.')
                     continue
                 validate_variable_name(statement, name)
                 if len(variables) + len(numeric_variables) == 4096:
@@ -1545,7 +1554,7 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                 sign='Signed' if isinstance(statement.type,ast.IntType) else 'Unsigned'
                 validate_variable_name(statement, name)
                 if name in variables:
-                    if variables[name][1:]!=(sign,size):raise ValueError('Inconsistent repeated integer declaration.')
+                    if variables[name][1:]!=(sign,size):raise error_at(statement,'Inconsistent repeated integer declaration.')
                     continue
                 if len(variables)>=4096:raise error_at(statement,'Excessive integer declarations.')
                 if getattr(statement,'_quantum_range_capture',False):inferred_ranges.add(name)
@@ -1555,10 +1564,10 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                 declarations.append({'Name':name,'Signedness':sign,'Width':size})
                 continue
             if not isinstance(statement.type, ast.BitType) or statement.init_expression is not None:
-                raise ValueError('Unresolved classical initialization after compilation.')
+                raise error_at(statement,'Unresolved classical initialization after compilation.')
             size = 1 if statement.type.size is None else statement.type.size.value
             if type(size) is not int or size < 1:
-                raise ValueError('Classical registers need a positive integer size.')
+                raise error_at(statement,'Classical registers need a positive integer size.')
             name = statement.identifier.name
             classical[name] = (nc, size)
             named.append({'Name': name, 'Size': size})
@@ -1617,17 +1626,18 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
             nonlocal count,version
             context=getattr(statement,'_quantum_wire_targets',None)
             if context is not None:
-                by_wire={reference(ast.IndexedIdentifier(name=ast.Identifier(name),indices=[[ast.IntegerLiteral(index)]]),quantum):target for (name,index),target in context.items()}
-                chosen=[]
-                for wire in step.get('Wires',[]):
-                    if wire not in by_wire:raise error_at(statement,'Lowered gate lost its runtime wire mapping.')
-                    target=by_wire[wire]
-                    chosen.append({'Candidates':[reference(value,quantum) for value in target['Candidates']],
-                                   'Index':classical_value(target['Index'],classical,variables=variables,integer_only=True)})
-                span=statement.span
-                step['WireTargets']=chosen
-                step['WireSource']='OpenQASM:'+str(getattr(span,'start_line',0))+':'+str((getattr(span,'start_column',0) or 0)+1)
-                step['Wires']=list(range(len(chosen)));version=max(version,14)
+                with diagnostic_context(statement):
+                    by_wire={reference(ast.IndexedIdentifier(name=ast.Identifier(name),indices=[[ast.IntegerLiteral(index)]]),quantum):target for (name,index),target in context.items()}
+                    chosen=[]
+                    for wire in step.get('Wires',[]):
+                        if wire not in by_wire:raise error_at(statement,'Lowered gate lost its runtime wire mapping.')
+                        target=by_wire[wire]
+                        chosen.append({'Candidates':[reference(value,quantum) for value in target['Candidates']],
+                                       'Index':classical_value(target['Index'],classical,variables=variables,integer_only=True)})
+                    span=statement.span
+                    step['WireTargets']=chosen
+                    step['WireSource']='OpenQASM:'+str(getattr(span,'start_line',0))+':'+str((getattr(span,'start_column',0) or 0)+1)
+                    step['Wires']=list(range(len(chosen)));version=max(version,14)
             if 'ClassicalValue' in step:version=max(version,expression_version(step['ClassicalValue']))
             if 'IntegerValue' in step:version=max(version,expression_version(step['IntegerValue']))
             count += 1
@@ -1637,15 +1647,21 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
         for statement in body:
             if isinstance(statement,WireReferenceCheck):
                 version=max(version,18)
-                span=statement.span
-                append(dict(Kind='CheckWireReferences',WireSource='OpenQASM:'+str(getattr(span,'start_line',0))+':'+str((getattr(span,'start_column',0) or 0)+1),
-                    WireTargets=[dict(Candidates=[reference(value,quantum) for value in target['Candidates']],Index=classical_value(target['Index'],classical,integer_only=True)) for target in statement.targets]));continue
+                with diagnostic_context(statement):
+                    span=statement.span
+                    append(dict(Kind='CheckWireReferences',WireSource='OpenQASM:'+str(getattr(span,'start_line',0))+':'+str((getattr(span,'start_column',0) or 0)+1),
+                        WireTargets=[dict(Candidates=[reference(value,quantum) for value in target['Candidates']],Index=classical_value(target['Index'],classical,integer_only=True)) for target in statement.targets]))
+                continue
             if isinstance(statement,ArrayCopyStatement):
                 version=max(version,17)
-                append(dict(Kind='CopyArray',ArrayCopy=dict(Destination=view_document(statement.destination,lambda value:classical_value(value,classical,integer_only=True)),Sources=[view_document(view,lambda value:classical_value(value,classical,integer_only=True)) for view in statement.sources])));continue
+                with diagnostic_context(statement):
+                    append(dict(Kind='CopyArray',ArrayCopy=dict(Destination=view_document(statement.destination,lambda value:classical_value(value,classical,integer_only=True)),Sources=[view_document(view,lambda value:classical_value(value,classical,integer_only=True)) for view in statement.sources])))
+                continue
             if isinstance(statement,ArrayReferenceCheck):
                 version=max(version,16)
-                append(dict(Kind='CheckArrayReferences',ArrayReferences=[dict(View=view_document(view,lambda value:classical_value(value,classical,integer_only=True)),Shape=shape) for view,shape in zip(statement.views,statement.shapes)]));continue
+                with diagnostic_context(statement):
+                    append(dict(Kind='CheckArrayReferences',ArrayReferences=[dict(View=view_document(view,lambda value:classical_value(value,classical,integer_only=True)),Shape=shape) for view,shape in zip(statement.views,statement.shapes)]))
+                continue
             if isinstance(statement, (ast.Include, ast.QuantumBarrier)):
                 continue
             if isinstance(statement,ast.ClassicalDeclaration) and isinstance(statement.type,NUMERIC_TYPES):
@@ -1692,20 +1708,22 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                 version=max(version,8)
                 append({'Kind':'Break' if isinstance(statement,ast.BreakStatement) else 'Continue'})
             elif isinstance(statement, ast.WhileLoop):
-                if depth >= 32:raise ValueError('Classical circuits support at most 32 nested blocks.')
+                if depth >= 32:raise error_at(statement,'Classical circuits support at most 32 nested blocks.')
                 version=max(version,7)
                 append({'Kind':'While','ClassicalValue':condition_value(statement,statement.while_condition),
                         'WhenTrue':lower(statement.block,depth+1)})
             elif isinstance(statement,ast.ForInLoop):
-                if depth>=32:raise ValueError('Classical circuits support at most 32 nested blocks.')
+                if depth>=32:raise error_at(statement,'Classical circuits support at most 32 nested blocks.')
                 version=max(version,10);bounds=statement.set_declaration
+                with diagnostic_context(statement):
+                    range_doc={key:classical_value(value,classical,variables=variables,integer_only=True)
+                               for key,value in [('Start',bounds.start),('Stop',bounds.end),('Step',bounds.step)]}
                 append({'Kind':'ForRange','VariableSlot':variables[statement.identifier.name][0],
-                        'Range':{key:classical_value(value,classical,variables=variables,integer_only=True)
-                                 for key,value in [('Start',bounds.start),('Stop',bounds.end),('Step',bounds.step)]},
+                        'Range':range_doc,
                         'WhenTrue':lower(statement.block,depth+1)})
             elif isinstance(statement, ast.BranchingStatement):
                 if depth >= 32:
-                    raise ValueError('Classical circuits support at most 32 nested branches.')
+                    raise error_at(statement,'Classical circuits support at most 32 nested branches.')
                 condition = statement.condition
                 simple = (isinstance(condition,(ast.Identifier,ast.IndexExpression)) or
                           isinstance(condition,ast.UnaryExpression) and condition.op.name=='!' or
@@ -1738,13 +1756,15 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                     yes, no = no, yes
                 append({'Kind': 'Branch', 'Mask': str(((1 << size)-1) << start), 'Value': str(expected << start), 'WhenTrue': yes, 'WhenFalse': no})
             elif isinstance(statement, ast.QuantumMeasurementStatement):
-                wire = reference(statement.measure.qubit, quantum)
-                if statement.target is None:
-                    append({'Kind': 'Channel', 'Expression': 'phase_damping(1)', 'Wires': [wire]})
-                else:
-                    append({'Kind': 'Measure', 'Wires': [wire], 'ClassicalBit': reference(statement.target, classical)})
+                with diagnostic_context(statement):
+                    wire = reference(statement.measure.qubit, quantum)
+                    if statement.target is None:
+                        append({'Kind': 'Channel', 'Expression': 'phase_damping(1)', 'Wires': [wire]})
+                    else:
+                        append({'Kind': 'Measure', 'Wires': [wire], 'ClassicalBit': reference(statement.target, classical)})
             elif isinstance(statement, ast.QuantumReset):
-                append({'Kind': 'Reset', 'Wires': [reference(statement.qubits, quantum)]})
+                with diagnostic_context(statement):
+                    append({'Kind': 'Reset', 'Wires': [reference(statement.qubits, quantum)]})
             elif isinstance(statement, ast.QuantumGate):
                 if getattr(statement,'_quantum_wire_preflight',False):
                     identity='I'
@@ -1752,7 +1772,7 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                     append({'Kind':'Gate','Expression':identity,'Wires':[reference(value,quantum) for value in statement.qubits]})
                     continue
                 if statement.duration is not None:
-                    raise ValueError('Timed gates are not supported.')
+                    raise error_at(statement,'Timed gates are not supported.')
                 if hasattr(statement,'_quantum_runtime_angle') or hasattr(statement,'_quantum_runtime_gate'):
                     def lower_angle(value):
                         nonlocal version
@@ -1781,7 +1801,8 @@ def classical_circuit(statements, published_u, hidden_registers=None, output_reg
                     expression = '(exp(i*('+angle+'))*I)' if name == 'GPhase' else name+('('+angle+')' if angle else '')
                     append({'Kind': 'Gate', 'Expression': expression, 'Wires': step['Wires']})
             elif isinstance(statement, ast.QuantumPhase) and not statement.modifiers:
-                append({'Kind': 'Gate', 'Expression': '(exp(i*('+number(statement.argument)+'))*I)', 'Wires': [0]})
+                with diagnostic_context(statement):
+                    append({'Kind': 'Gate', 'Expression': '(exp(i*('+number(statement.argument)+'))*I)', 'Wires': [0]})
             else:
                 raise error_at(statement,'Classical circuit import cannot yet represent '+type(statement).__name__+'.')
         return result

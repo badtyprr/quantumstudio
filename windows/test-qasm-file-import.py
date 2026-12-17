@@ -408,6 +408,69 @@ class FileImportTests(unittest.TestCase):
                             message = self.run_import(command, mode, source='OPENQASM 3;\n' + body, success=False)
                             self.assertEqual(message.strip(), expected)
 
+    def test_synthesized_lowering_and_emission_locations(self):
+        switch_cases = "\n".join(f"    case {i} {{ x q; }}" for i in range(35))
+        cases = [
+            ("def f(bit[2] b) { }\nqubit q;\nbit c;\nc = measure q;\n  f(c);",
+             7, 3, "Classical assignment or condition width mismatch.", True),
+            ("def f(bit c) {\n  bit[2] b = c;\n}\nqubit q;\nbit m;\nm = measure q;\nf(m);",
+             4, 3, "Classical assignment or condition width mismatch.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\n  array[int[8], 2] a = {c, 0};",
+             6, 3, "Cast bit operands explicitly before integer arithmetic.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\nint[8] n = 2;\n  for int[8] i in [c:n] { }",
+             7, 3, "Cast bit operands explicitly before integer arithmetic.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\nint[8] n = 2;\n  for int[8] i in [0:c:n] { }",
+             7, 3, "Cast bit operands explicitly before integer arithmetic.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\nint[8] n = 0;\n  for int[8] i in [n:c] { }",
+             7, 3, "Cast bit operands explicitly before integer arithmetic.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\n  for bit b in {c} { }",
+             6, 3, "Classical assignment or condition width mismatch.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\narray[int[8], 2] a = {0, 1};\n  for bit b in a { }",
+             7, 3, "Convert integer variables explicitly with bool(...) or bit[n](...) before using them as bits.", True),
+            ("qubit[2] q;\n  bool b = measure q;",
+             4, 3, "Register sizes of q and _boolean_measurement do not match", False),
+            (f"qubit q;\nbit c;\nc = measure q;\nint[8] k = 0;\nif (c == 1) {{ k = 1; }}\n  switch (k) {{\n{switch_cases}\n  }}",
+             8, 3, "Classical circuit branches exceed 32 levels.", True),
+            ("def f(mutable array[int[8], 2] a) { a[0] = 1; }\nqubit q;\nbit[2] c;\nc[0] = measure q;\narray[int[8], 2] x = {0, 1};\nif (c[0] == 1) {\n  f(x[c:1]);\n}",
+             9, 7, "Cast bit operands explicitly before integer arithmetic.", True),
+            ("qubit q;\nbit[2] c;\nc[0] = measure q;\nlet a = c[c:1];\nfor bit b in a { }",
+             6, 11, "Cast bit operands explicitly before integer arithmetic.", True),
+        ]
+        for module in (False, True):
+            prologue = 'OPENQASM 3;\ninclude "stdgates.inc";\n' if module else '// original\n// dependency\n'
+            main = self.put("main.qasm", 'OPENQASM 3; include "stdgates.inc"; include "sub dir/wrapper.inc";')
+            self.put("sub dir/wrapper.inc", '// nested\ninclude "synth \u03ba.inc";')
+            for body, line, column, expected, exact in cases:
+                self.put("sub dir/synth \u03ba.inc", prologue + body)
+                for command in COMMANDS:
+                    with self.subTest(module=module, line=line, expected=expected, command=command):
+                        args = ["--source-file", str(main), "--classical"] + (["--module-headers"] if module else [])
+                        message = self.run_import(command, args, success=False)
+                        prefix = f"sub dir/synth \u03ba.inc:{line}:{column}: "
+                        if exact:
+                            self.assertEqual(message.strip(), prefix + expected)
+                        else:
+                            self.assertIn(prefix + expected, message)
+                        plain = self.run_import(command, ["--classical"], source='OPENQASM 3;\ninclude "stdgates.inc";\n' + body, success=False)
+                        if exact:
+                            self.assertEqual(plain.strip(), expected)
+                        else:
+                            self.assertIn(expected, plain)
+                            self.assertNotIn("synth", plain)
+
+    def test_runtime_array_declaration_limit_location(self):
+        many = "qubit q; bit c; c = measure q;\n" + "\n".join(f"array[int[8], 0] a{i};" for i in range(4096))
+        main = self.put("main.qasm", 'OPENQASM 3; include "stdgates.inc"; include "nested \u03ba/many.inc"; include "nested \u03ba/extra.inc";')
+        for module in (False, True):
+            header = "OPENQASM 3;\n" if module else "// dependency\n"
+            self.put("nested \u03ba/many.inc", header + many)
+            self.put("nested \u03ba/extra.inc", header + "  array[int[8], 0] overflow;")
+            args = ["--source-file", str(main), "--classical"] + (["--module-headers"] if module else [])
+            for command in COMMANDS:
+                with self.subTest(module=module, command=command):
+                    message = self.run_import(command, args, success=False)
+                    self.assertEqual(message.strip(), "nested \u03ba/extra.inc:2:3: Runtime storage exceeds 4096 array declarations.")
+
     def test_generated_qb004_modules(self):
         for name, count in [("oracle", 3), ("bernvaz", 10)]:
             module = (HERE / "fixtures/qb004" / (name + ".qasm")).read_text(encoding="utf-8")
