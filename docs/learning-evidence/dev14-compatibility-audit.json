@@ -1,0 +1,72 @@
+{
+  "task": "DEV-14",
+  "scope": "Expanded QIR static QIS gates, container record metadata, bounded adaptive branching, and CUDA-Q compatibility ledger",
+  "date": "2026-12-17",
+  "base_revision": "1fdbcce2d6681306dc76cfcfff34b56066f7d610",
+  "importer_capabilities": {
+    "standard_gates": [
+      "h", "x", "y", "z", "s", "sdg", "t", "tdg", "sx", "sxdg",
+      "cx", "cz", "cy", "ch", "swap", "ccx", "ccz (emitted as ctrl(2) @ z)", "cswap"
+    ],
+    "parameterized_gates": [
+      "rx", "ry", "rz", "p", "phase", "u1", "u3 (emitted as U)",
+      "cp", "crx", "cry", "crz", "rxx", "ryy", "rzz"
+    ],
+    "reset": "__quantum__qis__reset__body -> reset q[target]; (forces snapshot lowering after measurements)",
+    "output_containers": [
+      "__quantum__rt__array_record_output (i64, ptr null)",
+      "__quantum__rt__tuple_record_output (i64, ptr null)"
+    ],
+    "adaptive_flag": "--adaptive (acyclic DAG up to 32 blocks / 8 nesting levels, read_result + icmp eq/ne + diamond br i1)"
+  },
+  "notebook_compatibility_ledger": [
+    {
+      "id": "QB-009",
+      "supported_locally": "PyQIR SimpleModule IR/bitcode import and OpenQASM 3 Bell circuit import",
+      "recorded_unsupported": "Live qBraidProvider remote QIR simulator submission (requires API key); PennyLane/PyQuil/CUDA-Q optional frontends on Windows"
+    },
+    {
+      "id": "QB-015",
+      "supported_locally": "Unchanged generated OpenQASM 3 Deutsch-Jozsa execution (constant 0000 and balanced 1000)",
+      "recorded_unsupported": "Original generated QIR files declare 4 result slots but record out-of-bounds slot 4 (explicitly rejected as QIR_STATIC_ID:result)"
+    },
+    {
+      "id": "QB-016",
+      "supported_locally": "Original OpenQASM 3 GHZ programs and native exact/sampled execution",
+      "recorded_unsupported": "Remote qBraid QIR simulator batch submission (requires API credentials)"
+    },
+    {
+      "id": "QB-017",
+      "supported_locally": "Explicit QIR_UNMEASURED_OUTPUT rejection of unmeasured Braket-to-QIR output records; measured control circuits",
+      "recorded_unsupported": "Default unmeasured record outputs are intentionally not repaired"
+    },
+    {
+      "id": "QB-018",
+      "supported_locally": "Squin conversion and QIR static input verification",
+      "recorded_unsupported": "Cloud simulator hardware execution remains external"
+    },
+    {
+      "id": "QB-034",
+      "supported_locally": "CUDA-Q 0.17 base-profile QIR IR/bitcode and OpenQASM exports for 2..5 qubit GHZ kernels",
+      "recorded_unsupported": "NVIDIA/qBraid remote GPU/QPU async submission and Windows native CUDA-Q runtime"
+    },
+    {
+      "id": "QB-035",
+      "supported_locally": "CUDA-Q 0.17 Bell and VQE ansatz QIR base-profile import and native exact/sampled rotation execution",
+      "recorded_unsupported": "Local target handle serialization (explicitly rejected) and remote async restore"
+    }
+  ],
+  "source_sha256": {
+    "windows/dev13-notebooks/qir_import.py": "96e54eb0eb2e15245ca32eb61dd2f2f73cc723ff04d1ded6293e87fb6505741a",
+    "windows/dev13-notebooks/test_qir_import.py": "b7164171858fe80a6ccc024eab3318226f07119ba3e968ea3698788e597b8501",
+    "windows/dev13-notebooks/test_qir_import_native.py": "1bfdceabdd2d68e6c80d9fe33731bdb253014993c5ba1de318150b100053a165"
+  },
+  "verification": {
+    "test_qir_import_passed": 28,
+    "test_qir_import_native": {
+      "cases": 25,
+      "formats": 2,
+      "checks_passed": 100
+    }
+  }
+}

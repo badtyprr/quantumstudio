@@ -281,6 +281,119 @@ class ImportTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 import_qir(raw)
 
+    def test_expanded_gates_reset_and_containers(self):
+        decls = (
+            "declare void @__quantum__qis__sx__body(ptr)\n"
+            "declare void @__quantum__qis__sx__adj(ptr)\n"
+            "declare void @__quantum__qis__swap__body(ptr, ptr)\n"
+            "declare void @__quantum__qis__cy__body(ptr, ptr)\n"
+            "declare void @__quantum__qis__ch__body(ptr, ptr)\n"
+            "declare void @__quantum__qis__ccx__body(ptr, ptr, ptr)\n"
+            "declare void @__quantum__qis__ccz__body(ptr, ptr, ptr)\n"
+            "declare void @__quantum__qis__cswap__body(ptr, ptr, ptr)\n"
+            "declare void @__quantum__qis__p__body(double, ptr)\n"
+            "declare void @__quantum__qis__u3__body(double, double, double, ptr)\n"
+            "declare void @__quantum__qis__crz__body(double, ptr, ptr)\n"
+            "declare void @__quantum__qis__rzz__body(double, ptr, ptr)\n"
+            "declare void @__quantum__qis__reset__body(ptr)\n"
+            "declare void @__quantum__rt__array_record_output(i64, ptr)\n"
+            "declare void @__quantum__rt__tuple_record_output(i64, ptr)\n"
+        )
+        q2 = "ptr inttoptr (i64 2 to ptr)"
+        calls = (
+            "  call void @__quantum__qis__sx__body(ptr null)",
+            "  call void @__quantum__qis__sx__adj(ptr inttoptr (i64 1 to ptr))",
+            "  call void @__quantum__qis__swap__body(ptr null, ptr inttoptr (i64 1 to ptr))",
+            "  call void @__quantum__qis__cy__body(ptr null, ptr inttoptr (i64 1 to ptr))",
+            "  call void @__quantum__qis__ch__body(ptr null, ptr inttoptr (i64 1 to ptr))",
+            f"  call void @__quantum__qis__ccx__body(ptr null, ptr inttoptr (i64 1 to ptr), {q2})",
+            f"  call void @__quantum__qis__ccz__body(ptr null, ptr inttoptr (i64 1 to ptr), {q2})",
+            f"  call void @__quantum__qis__cswap__body(ptr null, ptr inttoptr (i64 1 to ptr), {q2})",
+            "  call void @__quantum__qis__p__body(double 5.000000e-01, ptr null)",
+            "  call void @__quantum__qis__u3__body(double 1.000000e-01, double 2.000000e-01, double 3.000000e-01, ptr null)",
+            "  call void @__quantum__qis__crz__body(double 2.500000e-01, ptr null, ptr inttoptr (i64 1 to ptr))",
+            "  call void @__quantum__qis__rzz__body(double 4.000000e-01, ptr null, ptr inttoptr (i64 1 to ptr))",
+            "  call void @__quantum__qis__reset__body(ptr null)",
+            M0, M1,
+            "  call void @__quantum__rt__array_record_output(i64 2, ptr null)",
+            "  call void @__quantum__rt__tuple_record_output(i64 1, ptr null)",
+            O0, O1,
+        )
+        raw = fixture(*calls).replace(b'required_num_qubits"="2', b'required_num_qubits"="3')
+        raw = raw.replace(b'attributes #0', (decls + 'attributes #0').encode())
+        bc = pyqir.Module.from_ir(pyqir.Context(), raw.decode()).bitcode
+        for data, is_bc in [(raw, False), (bc, True)]:
+            rep = import_qir(data, bitcode=is_bc)
+            self.assertEqual(rep["output_containers"], [{"kind": "array", "size": 2}, {"kind": "tuple", "size": 1}])
+            for snippet in ("sx q[0];", "sxdg q[1];", "ccx q[0], q[1], q[2];",
+                            "ctrl(2) @ z q[0], q[1], q[2];", "cswap q[0], q[1], q[2];",
+                            "p(0.5) q[0];", "U(0.1, 0.2, 0.3) q[0];", "reset q[0];"):
+                self.assertIn(snippet, rep["openqasm"])
+
+    def test_adaptive_diamond_lowering_and_rejections(self):
+        adaptive_ir = """define void @main() #0 {
+entry:
+  call void @__quantum__qis__x__body(ptr null)
+  call void @__quantum__qis__mz__body(ptr null, ptr null)
+  %r0 = call i1 @__quantum__qis__read_result__body(ptr null)
+  br i1 %r0, label %then, label %else
+then:
+  call void @__quantum__qis__x__body(ptr inttoptr (i64 1 to ptr))
+  br label %merge
+else:
+  br label %merge
+merge:
+  call void @__quantum__qis__mz__body(ptr inttoptr (i64 1 to ptr), ptr inttoptr (i64 1 to ptr))
+  call void @__quantum__rt__result_record_output(ptr null, ptr null)
+  call void @__quantum__rt__result_record_output(ptr inttoptr (i64 1 to ptr), ptr null)
+  ret void
+}
+declare void @__quantum__qis__x__body(ptr)
+declare void @__quantum__qis__mz__body(ptr, ptr)
+declare i1 @__quantum__qis__read_result__body(ptr)
+declare void @__quantum__rt__result_record_output(ptr, ptr)
+attributes #0 = { "entry_point" "qir_profiles"="adaptive_profile" "required_num_qubits"="2" "required_num_results"="2" }
+!llvm.module.flags = !{!0, !1, !2, !3}
+!0 = !{i32 1, !"qir_major_version", i32 2}
+!1 = !{i32 7, !"qir_minor_version", i32 0}
+!2 = !{i32 1, !"dynamic_qubit_management", i1 false}
+!3 = !{i32 1, !"dynamic_result_management", i1 false}
+"""
+        raw = adaptive_ir.encode()
+        with self.assertRaises(ValueError):
+            import_qir(raw)
+        bc = pyqir.Module.from_ir(pyqir.Context(), adaptive_ir).bitcode
+        for data, is_bc in [(raw, False), (bc, True)]:
+            rep = import_qir(data, bitcode=is_bc, adaptive=True)
+            self.assertEqual(rep["output_lowering"], "adaptive-branches")
+            self.assertIn("if (result[0] == 1) {", rep["openqasm"])
+            self.assertIn("  x q[1];", rep["openqasm"])
+        # Unmeasured read must reject.
+        with self.assertRaisesRegex(ValueError, "QIR_UNMEASURED_READ"):
+            import_qir(adaptive_ir.replace("  call void @__quantum__qis__mz__body(ptr null, ptr null)\n", "").encode(), adaptive=True)
+        # Back-edge loop (valid LLVM IR) must reject with QIR_ADAPTIVE_LOOP.
+        loop_ir = """define void @main() #0 {
+entry:
+  br label %loop_hdr
+loop_hdr:
+  call void @__quantum__qis__mz__body(ptr null, ptr null)
+  %r0 = call i1 @__quantum__qis__read_result__body(ptr null)
+  br i1 %r0, label %loop_hdr, label %done
+done:
+  ret void
+}
+declare void @__quantum__qis__mz__body(ptr, ptr)
+declare i1 @__quantum__qis__read_result__body(ptr)
+attributes #0 = { "entry_point" "qir_profiles"="adaptive_profile" "required_num_qubits"="2" "required_num_results"="2" }
+!llvm.module.flags = !{!0, !1, !2, !3}
+!0 = !{i32 1, !"qir_major_version", i32 2}
+!1 = !{i32 7, !"qir_minor_version", i32 0}
+!2 = !{i32 1, !"dynamic_qubit_management", i1 false}
+!3 = !{i32 1, !"dynamic_result_management", i1 false}
+"""
+        with self.assertRaisesRegex(ValueError, "QIR_ADAPTIVE_LOOP"):
+            import_qir(loop_ir.encode(), adaptive=True)
+
 
 if __name__ == '__main__':
     unittest.main(verbosity=2)

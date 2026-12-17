@@ -51,18 +51,72 @@ def main():
             raw = fixture(*(gates+measurements+outputs))
             raw = raw.replace(b'required_num_qubits"="2', f'required_num_qubits"="{width}'.encode())
             raw = raw.replace(b'required_num_results"="2', f'required_num_results"="{width}'.encode())
-            cases.append((f'{label}_{width}', raw, expected))
+            cases.append((f'{label}_{width}', raw, expected, False))
+    decls_extra = (
+        b"declare void @__quantum__qis__reset__body(ptr)\n"
+        b"declare void @__quantum__qis__swap__body(ptr, ptr)\n"
+        b"declare void @__quantum__qis__ccx__body(ptr, ptr, ptr)\n"
+        b"declare void @__quantum__qis__p__body(double, ptr)\n"
+        b"declare i1 @__quantum__qis__read_result__body(ptr)\n"
+    )
+    x0_stmt = '  call void @__quantum__qis__x__body(ptr null)'
+    q1_ptr = 'ptr inttoptr (i64 1 to ptr)'
+    q2_ptr = 'ptr inttoptr (i64 2 to ptr)'
+    reset_case = fixture(x0_stmt, '  call void @__quantum__qis__reset__body(ptr null)', M0, O0).replace(b'attributes #0', decls_extra + b'attributes #0')
+    swap_case = fixture(x0_stmt, f'  call void @__quantum__qis__swap__body(ptr null, {q1_ptr})', M0, M1, O0, O1).replace(b'attributes #0', decls_extra + b'attributes #0')
+    ccx_case = fixture(
+        x0_stmt,
+        f'  call void @__quantum__qis__x__body({q1_ptr})',
+        f'  call void @__quantum__qis__ccx__body(ptr null, {q1_ptr}, {q2_ptr})',
+        M0, M1, f'  call void @__quantum__qis__mz__body({q2_ptr}, {q2_ptr})',
+        O0, O1, f'  call void @__quantum__rt__result_record_output({q2_ptr}, ptr null)',
+    ).replace(b'required_num_qubits"="2', b'required_num_qubits"="3').replace(b'required_num_results"="2', b'required_num_results"="3').replace(b'attributes #0', decls_extra + b'attributes #0')
+    adaptive_case = b"""define void @main() #0 {
+entry:
+  call void @__quantum__qis__x__body(ptr null)
+  call void @__quantum__qis__mz__body(ptr null, ptr null)
+  %r0 = call i1 @__quantum__qis__read_result__body(ptr null)
+  br i1 %r0, label %then, label %else
+then:
+  call void @__quantum__qis__x__body(ptr inttoptr (i64 1 to ptr))
+  br label %merge
+else:
+  br label %merge
+merge:
+  call void @__quantum__qis__mz__body(ptr inttoptr (i64 1 to ptr), ptr inttoptr (i64 1 to ptr))
+  call void @__quantum__rt__result_record_output(ptr null, ptr null)
+  call void @__quantum__rt__result_record_output(ptr inttoptr (i64 1 to ptr), ptr null)
+  ret void
+}
+declare void @__quantum__qis__x__body(ptr)
+declare void @__quantum__qis__mz__body(ptr, ptr)
+declare i1 @__quantum__qis__read_result__body(ptr)
+declare void @__quantum__rt__result_record_output(ptr, ptr)
+attributes #0 = { "entry_point" "qir_profiles"="adaptive_profile" "required_num_qubits"="2" "required_num_results"="2" }
+!llvm.module.flags = !{!0, !1, !2, !3}
+!0 = !{i32 1, !"qir_major_version", i32 2}
+!1 = !{i32 7, !"qir_minor_version", i32 0}
+!2 = !{i32 1, !"dynamic_qubit_management", i1 false}
+!3 = !{i32 1, !"dynamic_result_management", i1 false}
+"""
+    base_cases = [(c[0], c[1], c[2], False) for c in cases]
+    cases = base_cases + [
+        ('reset_prep', reset_case, {'0': 1}, False),
+        ('swap_pair', swap_case, {'01': 1}, False),
+        ('ccx_toffoli', ccx_case, {'111': 1}, False),
+        ('adaptive_x_correction', adaptive_case, {'11': 1}, True),
+    ]
     if args.case:
         if set(args.case) - {case[0] for case in cases}:
             parser.error('Unknown native case')
         cases = [case for case in cases if case[0] in args.case]
     results = []
-    for name, raw, expected in cases:
+    for name, raw, expected, is_adaptive in cases:
         module = pyqir.Module.from_ir(pyqir.Context(), raw.decode())
         text_qasm = None
         for binary, source in ((False, raw), (True, module.bitcode)):
             label = name + ('-bitcode' if binary else '-ir')
-            report = import_qir(source, bitcode=binary)
+            report = import_qir(source, bitcode=binary, adaptive=is_adaptive)
             if text_qasm is None:
                 text_qasm = report['openqasm']
             assert report['openqasm'] == text_qasm
