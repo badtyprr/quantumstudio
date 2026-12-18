@@ -24,6 +24,20 @@ static std::string basis(unsigned index,unsigned dimension) {
  return result+"])";
 }
 int main(){try {
+ equal("|00〉",translateQuantum("|00>"));
+ equal("|00110100〉",translateQuantum("|00110100>"));
+ equal("〈00110100|00110100〉",translateQuantum("<00110100|00110100>"));
+ equal("qoperatorref(\"〈x〉\")", "qoperatorref(\"〈x〉\")");
+ equal("U (|0>@|1>)",translateQuantum("qmul(\"U\",(|0>@|1>))"));
+ equal("U (0,pi,0)",translateQuantum("U(0,pi,0)"));
+ rejects("U(0)");
+ equal("U_1 (0)",translateQuantum("U_1(0)"));
+ equal("M_2 (M_1 u)",translateQuantum("qadjacent(M_2,(M_1 u))"));
+ equal("1=1, 2=2, and 3=3",translateQuantum("1=1, 2=2, 3=3"));
+ rejects("1=1, and 2=2, 3=3");
+ equal("(b,a)","(qtuple(vector(b,a)))");
+ equal("(2, 1, 0)","(qtuple(vector(2,1,0)))");
+ rejects("a,b");rejects("(a,b,)");
  equal("x=y=z","qequalchain(vector(x,y,z))");
  equal("x=y!=z","(qcompare(x,y,4)&&qcompare(y,z,5))");
  equal("|x+y>","qcomputationalket(qadd(x,y))");
@@ -103,6 +117,9 @@ int main(){try {
  for(const std::string literal:{"'N'","\"high\"","'α'","'π⊗σ_x²'","\"a'⊗b\"","'a\"⊗b'","'a b'"})equal(literal,literal);
  equal("['α';'β']","['α';'β']");
  equal("qfourier('N')","qfourier('N')");
+ equal(R"($\mathrm{QFT}$)",R"("QFT")");
+ equal("QFT(2)","qft(2)");
+ rejects("QFT()");
  equal("|'a|b'|","qbars('a|b')");
  rejects("'unfinished");
  rejects("\"unfinished");

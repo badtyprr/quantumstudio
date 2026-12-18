@@ -40,3 +40,64 @@ after measurement must use the existing calculator workflow. The editor and
 importer support up to 25 qubits. Above 10 qubits, use numerical sampling; exact
 state and density-matrix inspection is disabled. A 25-qubit state requires
 512 MiB, plus memory for sampling and the application.
+
+Running reviewed notebooks on Windows
+
+Open a terminal in the extracted QuantumStudio folder. With Windows 64-bit
+Python 3.12.10, prepare a wheel folder for either QB-011 or QB-012. This
+first command needs internet access. It rebuilds the pinned rpcq wheel and
+verifies the downloads before publishing the folder.
+
+python -B notebooks/prepare_transpiler_wheels.py qb011 WHEEL_FOLDER
+
+The next two commands run offline. Replace BASE_PYTHON with the full path
+to your Python 3.12.10 executable. Choose new directories for NEW_ENV and
+NEW_RESULTS, and supply the path to the original notebook.
+
+python -B notebooks/run.py environment --profile transpiler-pyquil-win-py312 --python BASE_PYTHON --wheelhouse WHEEL_FOLDER --destination NEW_ENV
+python -B notebooks/run.py run --contract qb011 --source ORIGINAL_NOTEBOOK --environment NEW_ENV --output NEW_RESULTS
+
+For QB-012, prepare its own wheel folder with qb012, select the profile
+transpiler-win-py312, and run with --contract qb012. The results folder
+contains the executed notebook, individual cell results, and status.json
+with the final conversion check.
+
+IBM-102 reference states
+Use 64-bit CPython 3.12.10 and the original reference-states.ipynb linked
+in notebooks/contracts/ibm102.json. Choose empty or new wheel and result
+folders and a new environment directory. Run the download on the same
+operating system and architecture that will execute the notebook.
+
+On Windows, download the 76 pinned wheels from PyPI:
+
+python -m pip --isolated download --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --no-deps -r notebooks/grover-requirements.lock --dest WHEEL_FOLDER
+
+On Linux x86-64, download the 54 pinned wheels:
+
+python -m pip --isolated download --index-url https://pypi.org/simple --only-binary=:all: --require-hashes --no-deps -r notebooks/qiskit-aer-public-linux-requirements.lock --dest WHEEL_FOLDER
+
+The remaining steps run offline. Use grover-win-py312 for PROFILE on
+Windows and qiskit-aer-public-linux-py312 on Linux. BASE_PYTHON is the
+full path to the Python 3.12.10 executable.
+
+python -B notebooks/run.py environment --profile PROFILE --python BASE_PYTHON --wheelhouse WHEEL_FOLDER --destination NEW_ENV
+python -B notebooks/run.py run --contract ibm102 --source reference-states.ipynb --environment NEW_ENV --output NEW_RESULTS
+
+Open executed.ipynb for the four circuit diagrams. The independent_results
+field in status.json records the state fidelity for each diagram in order.
+
+For IBM-070 (quantum mechanics basics), use the same environment and run
+
+python -B notebooks/run.py run --contract ibm070 --source quantum-mechanics-basics.ipynb --environment NEW_ENV --output NEW_RESULTS
+
+The results include the Bell circuit diagram and 4096 simulated measurements.
+
+The same environment can run IBM-019 (Deutsch), IBM-020 (Deutsch-Jozsa),
+QB-026 (cached noise benchmark), QB-036 and QB-038 (local GHZ circuits).
+Use the same PROFILE for setup and execution. Supply the original notebook
+for LESSON and use one new results directory per run.
+
+python -B notebooks/run.py run --contract LESSON --profile PROFILE --source ORIGINAL_NOTEBOOK --environment NEW_ENV --output NEW_RESULTS
+
+The two IBM lessons run all original code cells. The three qBraid routes
+run the selected local cells documented in each lesson contract.

@@ -1,0 +1,73 @@
+{
+  "source": "https://github.com/Qiskit/documentation/blob/f842259423a7adc9adeafd54153cdb5d3c5b680b/learning/courses/utility-scale-quantum-computing/variational-quantum-algorithms.ipynb",
+  "notebook_sha256": "2de3fbcf7eaa75852ac3859bedcfa4cf17afbc13dacc88ca1a75a0f06912706e",
+  "worker_sha256": "1be3a4e5f897ea560e48f8ce2c8888a131cc400126e118c3d491de71a3d5c347",
+  "application_sha256": "ffa0dcc733ebf526f8d409ef808ef710ed1798d0ba45559fd639b350464863fb",
+  "records_sha256": "c1d8246a28e11ee448aba09c66416b034cedf86ebb066f30955ce7cc17b15d61",
+  "suite": {
+    "passed": true,
+    "checks": 681,
+    "calls": 85,
+    "sessionsOnly": true,
+    "clipboardRetries": 0,
+    "clipboardRestored": false
+  },
+  "counts": {
+    "source_exact": 73,
+    "restored_identically": 73,
+    "stable_after_text_reentry": 73,
+    "source_diagnostic": 12
+  },
+  "diagnostics": [
+    {
+      "id": "IBM119-2de3fbcf-M004",
+      "message": "A set builder requires one predicate separator at byte 19"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M009",
+      "message": "Unsupported TeX command: \\min at byte 6"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M014",
+      "message": "Expected a shared ordering or set membership relation after the comma-separated operands."
+    },
+    {
+      "id": "IBM119-2de3fbcf-M019",
+      "message": "Unsupported TeX command: \\max at byte 6"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M020",
+      "message": "Unsupported TeX command: \\min at byte 6"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M023",
+      "message": "Unsupported TeX command: \\min at byte 6"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M041",
+      "message": "A finite sum/product requires lower and upper bounds at byte 17"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M044",
+      "message": "Unsupported TeX command: \\Longleftrightarrow at byte 46"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M065",
+      "message": "Unsupported TeX command: \\min at byte 5"
+    },
+    {
+      "id": "IBM119-2de3fbcf-M071",
+      "message": "Expected a measurement list from the first sample to the final sample in a shared domain."
+    },
+    {
+      "id": "IBM119-2de3fbcf-M081",
+      "message": "Unclosed bra."
+    },
+    {
+      "id": "IBM119-2de3fbcf-M084",
+      "message": "Unsupported TeX command: \\max at byte 5"
+    }
+  ],
+  "changed_copy": [],
+  "failures": []
+}

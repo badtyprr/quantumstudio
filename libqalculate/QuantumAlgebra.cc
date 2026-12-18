@@ -3,9 +3,11 @@
 #include "QuantumOperatorDomain.h"
 #include "QuantumBasisDomain.h"
 #include "QuantumIndexed.h"
+#include "QuantumBinary.h"
 #include "Calculator.h"
 #include "Function.h"
 #include "BuiltinFunctions.h"
+#include "MathStructure-support.h"
 #include "Variable.h"
 #include <string>
 #include <utility>
@@ -13,6 +15,13 @@
 #include <vector>
 #include <cctype>
 namespace {
+// A ket can share a printed label (for example, phi) with a global
+// scalar constant. Local state definitions and global matrices still bind.
+Variable *ketVariable(const std::string &label) {
+ Variable *v=CALCULATOR->getActiveVariable(label);
+ if(!v || v->isBuiltin() || (!v->isLocal() && v->isKnown() && v->representsScalar()))return nullptr;
+ return v;
+}
 bool orthonormalList(const MathStructure &raw,MathStructure &list) {
  list.clearVector();
  if(raw.isMatrix()) {
@@ -153,8 +162,8 @@ class QuantumOrthonormalBasis: public MathFunction {
       (ket.function()->referenceName()!="qnamedket" && ket.function()->referenceName()!="qketstate"))break;
    std::string label=ket[0].isSymbolic() ? ket[0].symbol() :
     ket[0].isVariable() ? ket[0].variable()->referenceName() : "";
-   Variable *existing=CALCULATOR->getActiveVariable(label);
-   bool defined=existing && !existing->isBuiltin() && existing->isKnown();
+   Variable *existing=ketVariable(label);
+   bool defined=existing && existing->isKnown();
    size_t split=label.rfind('_');
    while(split!=std::string::npos && split>0) {
     if(split+1<label.size() && CALCULATOR->getFunction("__qstate_family_"+label.substr(0,split)))defined=true;
@@ -221,10 +230,12 @@ bool annotateMatrixSymbol(MathStructure &value,const MathStructure &symbol,const
    Argument *argument=value.function()->getArgumentDefinition(i+1);
    if(argument && argument->type()==ARGUMENT_TYPE_TEXT)continue;
    const std::string &name=value.function()->referenceName();
+   // Keep the replacement target a name so the domain validates its new value.
+   if(name=="qreplace" && i==1)continue;
    // Explicit domains and single-letter ket labels retain their meaning.
    if((name=="matrixparam" || name=="operatorparam" || name=="qunitaryidentity" || name=="qketstate") && i==0)continue;
    // An inner declaration owns its body, but not its dimension expressions.
-   if((name=="matrixassume" || name=="operatorassume") && value.size()==4 && i==0 && value[1].isSymbolic() && value[1].symbol()==declaredName)continue;
+   if((name=="matrixassume" || name=="operatorassume" || name=="qgatematrixassume" || name=="qgateoperatorassume") && value.size()==4 && i==0 && value[1].isSymbolic() && value[1].symbol()==declaredName)continue;
   }
   if(!annotateMatrixSymbol(value[i],symbol,declaration,declaredName,depth+1))return false;
  }
@@ -232,9 +243,9 @@ bool annotateMatrixSymbol(MathStructure &value,const MathStructure &symbol,const
  return true;
 }
 class QuantumMatrixAssumption: public MathFunction {
- bool operatorProperty;
+ bool operatorProperty,gateName;
  public:
- explicit QuantumMatrixAssumption(bool property=false):MathFunction(property ? "operatorassume" : "matrixassume",4),operatorProperty(property) {
+ explicit QuantumMatrixAssumption(bool property=false,bool gate=false):MathFunction(std::string(gate ? "qgate" : "")+(property ? "operatorassume" : "matrixassume"),4),operatorProperty(property),gateName(gate) {
   setArgumentDefinition(2,new TextArgument());
   if(property)setArgumentDefinition(4,new TextArgument());
  }
@@ -245,7 +256,7 @@ class QuantumMatrixAssumption: public MathFunction {
   bool valid=!name.empty() && name.size()<=128 && !(name[0]>='0' && name[0]<='9');
   for(unsigned char c:name)if(c<128 && !std::isalnum(c) && c!='_')valid=false;
   if(!valid) {CALCULATOR->error(true,"A matrix declaration requires a single symbol name.",NULL);return 0;}
-  MathStructure symbol=CALCULATOR->calculate("quantum: "+name,eo);
+  MathStructure symbol=gateName ? MathStructure(name,true) : CALCULATOR->calculate("quantum: "+name,eo);
   if(!symbol.isUnknown()) {CALCULATOR->error(true,"Matrix names cannot override gates, constants, or existing values.",NULL);return 0;}
   // Parsing must preserve the declared name: for example M1 simplifies to M.
   if((symbol.isSymbolic() && symbol.symbol()!=name) || (symbol.isVariable() && symbol.variable()->referenceName()!=name)) {
@@ -323,6 +334,13 @@ MathStructure multiply(MathStructure a, const MathStructure &b, const Evaluation
  if(scalarResult && a.isMatrix() && a.rows()==1 && a.columns()==1) { MathStructure scalar=element(a,0,0); return scalar; }
  return a;
 }
+bool indexedUppercaseFactor(const MathStructure &value) {
+ if(!value.isSymbolic())return false;
+ const std::string &label=value.symbol();
+ if(label.compare(0,3,"Π_")==0 && label.size()>3)return label.find_first_not_of("0123456789",3)==std::string::npos;
+ return label.size()>2 && label[0]>='A' && label[0]<='Z' && label[1]=='_' &&
+        label.find_first_not_of("0123456789",2)==std::string::npos;
+}
 bool unresolvedMatrixOperand(const MathStructure &value,unsigned depth=0) {
  // On a deep expression, defer instead of guessing a scalar domain.
  if(depth>128)return true;
@@ -371,7 +389,7 @@ bool matrixShape(const MathStructure &value,MathStructure &rows,MathStructure &c
   MathStructure term;
   return quantumReplacementShapeInput(value,term,eo) && matrixShape(term,rows,columns,eo,depth+1);
  }
- if(name=="matrix") {
+ if(name=="matrix" || name=="qmatrix") {
   // Deferred tensors retain their original arguments, which may include a
   // concrete constructor. Reuse its validation before trusting its shape.
   MathStructure concrete=value;concrete.eval(eo);
@@ -487,6 +505,11 @@ bool resolveBasisDimension(MathStructure &value,const MathStructure &dimension,u
  if(value.isFunction()) {
   const std::string &name=value.function()->referenceName();
   if(name=="qcomputationalket" && value.size()==1) {
+   // A word-valued XOR supplies its own ket width when its operands are
+   // bound. An ambient dimension cannot turn the word into a scalar index.
+   const MathStructure &label=value[0];
+   if(label.isFunction() && label.function()->referenceName()=="qoplus" &&
+      label.containsFunction(CALCULATOR->getFunction("qbitlabel")))return false;
    MathStructure index=value[0];value.set(CALCULATOR->getFunction("qbasis"),&index,&dimension,NULL);return true;
   }
   if((name=="qadd" || name=="qsub") && value.size()==2) {
@@ -534,24 +557,673 @@ bool unequalKnownDimensions(const MathStructure &a,const MathStructure &b) {
  }
  return false;
 }
+// A named ket can have an unknown dimension while its orientation is known.
+bool stateActionOperand(const MathStructure &value,const EvaluationOptions &eo,unsigned depth=0) {
+ if(depth>128)return false;
+ MathStructure rows,columns;
+ if(matrixShape(value,rows,columns,eo))return columns.isOne();
+ if(!value.isFunction())return false;
+ const std::string &name=value.function()->referenceName();
+ if(name=="qnamedket" || name=="qketstate" || name=="qstatecall" || name=="qstatecalls")return true;
+ if(value.size()!=2)return false;
+ if(name=="qtensor" || name=="qadd" || name=="qsub")
+  return stateActionOperand(value[0],eo,depth+1) && stateActionOperand(value[1],eo,depth+1);
+ if(name=="qmul" || name=="qadjacent")
+  return stateActionOperand(value[1],eo,depth+1) ||
+         (value[1].representsScalar() && stateActionOperand(value[0],eo,depth+1));
+ return false;
+}
+// Recover the unique reduced u/v with v < N and |phase - u/v| < 1/(2N²).
+int recoverPhaseFraction(MathStructure &out,const MathStructure &raw,const EvaluationOptions &options) {
+ EvaluationOptions exact=options;exact.approximation=APPROXIMATION_EXACT;
+ MathStructure phase=raw[0],bound=raw[1];phase.eval(exact);bound.eval(exact);
+ if(!bound.isInteger() || bound.isApproximate() || bound.number()<2) {
+  if(bound.containsUnknowns() && bound.representsScalar())return 0;
+  CALCULATOR->error(true,"Phase recovery requires an exact integer bound of at least two.",NULL);return 0;
+ }
+ if(phase.containsUnknowns() && phase.representsScalar())return 0;
+ if(phase.isApproximate() || !phase.representsReal()) {
+  CALCULATOR->error(true,"Phase recovery requires an exact real phase between zero and one.",NULL);return 0;
+ }
+ MathStructure positive=phase,belowOne=phase;
+ positive.transform(COMPARISON_GREATER,m_zero);positive.eval(exact);
+ belowOne.transform(COMPARISON_LESS,m_one);belowOne.eval(exact);
+ if(positive.isZero() || belowOne.isZero()) {
+  CALCULATOR->error(true,"Phase recovery requires a phase strictly between zero and one.",NULL);return 0;
+ }
+ if(!positive.isOne() || !belowOne.isOne())return 0;
+
+ const Number &n=bound.number();
+ Number tolerance=Number(1)/(n*n*2);
+ Number rationalPhase;
+ if(phase.isNumber() && phase.number().isRational())rationalPhase=phase.number();
+ else {
+  // Floor to a rational within 1/(4N³) of the exact phase. A qualifying
+  // u/v is then within 1/(2v²) of that rational (v <= N-1), hence is one
+  // of its continued-fraction convergents. Test acceptance on the original.
+  Number scale=n*n*n*4;
+  MathStructure scaled=phase;scaled*=MathStructure(scale);
+  MathStructure lower(CALCULATOR->getFunctionById(FUNCTION_ID_FLOOR),&scaled,NULL);
+  lower.eval(exact);
+  if(!lower.isInteger() || lower.isApproximate())return 0;
+  rationalPhase=lower.number()/scale;
+ }
+ Number dividend=rationalPhase.numerator(),divisor=rationalPhase.denominator();
+ Number previousU(0),u(1),previousV(1),v(0);
+ MathStructure entries;entries.clearVector();
+ while(!divisor.isZero()) {
+  if(CALCULATOR->aborted())return 0;
+  Number coefficient;
+  if(!dividend.irem(divisor,coefficient))return 0;
+  Number nextV=coefficient*v+previousV;
+  if(nextV>=n)break;
+  Number nextU=coefficient*u+previousU;
+  Number candidate=nextU/nextV;
+  MathStructure difference=phase;difference-=MathStructure(candidate);
+  MathStructure accepted(CALCULATOR->getFunctionById(FUNCTION_ID_ABS),&difference,NULL);
+  accepted.transform(COMPARISON_LESS,MathStructure(tolerance));accepted.eval(exact);
+  if(accepted.isOne()) {entries.addChild(MathStructure(candidate));break;}
+  if(!accepted.isZero())return 0;
+  previousU=u;u=nextU;previousV=v;v=nextV;
+  Number remainder=dividend;dividend=divisor;divisor=remainder;
+ }
+ out.set(CALCULATOR->getFunction("qset"),&entries,NULL);return 1;
+}
 class QuantumAlgebraFunction: public MathFunction {
  std::string op;
  public:
  QuantumAlgebraFunction(const std::string &name,int n):MathFunction(name,n),op(name) {
-  if(op=="qnamedket" || op=="qfrequency")setArgumentDefinition(1,new TextArgument());
+  // Parse a bare ket label as text. After substitution qketstate checks
+  // the supplied set, basis label or column vector.
+  if(op=="qnamedket")setArgumentDefinition(1,new TextArgument("",false));
+  if(op=="qfrequency" || op=="qphysicalunit")setArgumentDefinition(1,new TextArgument());
+  if(op=="qphysicalunit")setArgumentDefinition(2,new TextArgument());
  }
  ExpressionItem *copy() const {return new QuantumAlgebraFunction(*this);}
  bool preservesSingletonMatrix() const {return true;}
  bool representsScalar(const MathStructure &args) const {
-  return op=="qtrace" || MathFunction::representsScalar(args);
+  if(op=="qbinarylog")return args.size()==1 && args[0].representsScalar();
+  if(op=="qoplus" || op=="qindexxor")return args.size()==2 && args[0].representsScalar() && args[1].representsScalar() &&
+   !isQuantumBitLabel(args[0]) && !isQuantumBitLabel(args[1]);
+  return op=="qtrace" || op=="qbitlength" || op=="qfloorlog2" || op=="qmodpower" || op=="qmodpowerequal" || MathFunction::representsScalar(args);
  }
  bool representsNonMatrix(const MathStructure &args) const {
-  return op=="qtrace" || MathFunction::representsNonMatrix(args);
+  if(op=="qbinarylog")return args.size()==1 && args[0].representsScalar();
+  return op=="qtrace" || op=="qbitlength" || op=="qfloorlog2" || op=="qmodpower" || op=="qmodpowerequal" || MathFunction::representsNonMatrix(args);
  }
  int calculate(MathStructure &out,const MathStructure &raw,const EvaluationOptions &eo) {
+  if(op=="qoperatorunequal") {
+   MathStructure left=raw[0],right=raw[1];left.eval(eo);right.eval(eo);
+   if(!left.isMatrix() || !right.isMatrix())return 0;
+   MathStructure unequal(5);
+   out.set(CALCULATOR->getFunction("qcompare"),&left,&right,&unequal,NULL);out.eval(eo);return 1;
+  }
+  if(op=="qkrylovstates") {
+   MathStructure h=raw[0],state=raw[1],step=raw[2],count=raw[3];
+   h.eval(eo);state.eval(eo);step.eval(eo);count.eval(eo);
+   if(!count.isNumber())return 0;
+   if(!count.isInteger() || count.number()<1 || count.number()>1024) {
+    CALCULATOR->error(true,"A Krylov family requires 1 to 1024 states.",NULL);return 0;
+   }
+   if(!h.isMatrix() || !state.isMatrix() || !step.representsReal())return 0;
+   if(h.rows()!=h.columns() || state.columns()!=1 || h.rows()!=state.rows()) {
+    CALCULATOR->error(true,"The Krylov Hamiltonian and initial ket require compatible dimensions.",NULL);return 0;
+   }
+   MathStructure evolution(CALCULATOR->getFunction("qevolution"),&h,&step,NULL);
+   evolution.eval(eo);if(!evolution.isMatrix())return 0;
+   const int size=count.number().intValue();
+   out.clearVector();out.addChild(state);
+   for(int j=1;j<size;++j) {
+    if(CALCULATOR->aborted())return 0;
+    state=multiply(evolution,state,eo,false);out.addChild(state);
+   }
+   return 1;
+  }
+  if(op=="qpropagator") {
+   MathStructure h=raw[0],time=raw[1];h.eval(eo);time.eval(eo);
+   if(!h.isMatrix() || !time.representsReal()) {
+    if(h.equals(raw[0]) && time.equals(raw[1]))return 0;
+    out.set(this,&h,&time,NULL);return 1;
+   }
+   out.set(CALCULATOR->getFunction("qevolution"),&h,&time,NULL);out.eval(eo);return 1;
+  }
+  if(op=="qspinladder") {
+   MathStructure args=raw;for(size_t k=0;k<3;++k)args[k].eval(eo);
+   for(size_t k=0;k<3;++k)if(!args[k].isInteger() || args[k].isApproximate())return 0;
+   if(args[0].number()<1 || args[0].number()>9 || args[1].number()<0 ||
+      args[1].number()>=args[0].number() || (!args[2].isZero() && !args[2].isOne())) {
+    CALCULATOR->error(true,"A spin ladder requires 1 to 9 wires, a wire in range, and a binary transition selector.",NULL);return 0;
+   }
+   const unsigned n=args[0].number().intValue(),site=args[1].number().intValue();
+   const unsigned dimension=1u<<n,bit=1u<<(n-1-site);
+   const bool create=args[2].isOne();
+   out.clearMatrix();out.resizeMatrix(dimension,dimension,m_zero);
+   for(unsigned column=0;column<dimension;++column)
+    if(bool(column&bit)!=create)element(out,column^bit,column)=m_one;
+   return 1;
+  }
+  if(op=="qjwimage") {
+   EvaluationOptions exact=eo;exact.approximation=APPROXIMATION_EXACT;
+   MathStructure width=raw[0],site=raw[1],create=raw[2];
+   width.eval(exact);site.eval(exact);create.eval(exact);
+   if(!width.isNumber() || !site.isNumber() || !create.isNumber())return 0;
+   if(!create.isZero() && !create.isOne()) {
+    CALCULATOR->error(true,"The Jordan-Wigner ladder selector must be zero or one.",NULL);return 0;
+   }
+   MathStructure jw(CALCULATOR->getFunction(create.isOne() ? "qfcreate" : "qfdestroy"),&width,&site,NULL);
+   jw.eval(exact);
+   if(!jw.isMatrix())return 0;
+   // This displayed convention uses a negative Z on every preceding wire.
+   if(site.number().isOdd())jw.negate();
+   out=jw;return 1;
+  }
+  if(op=="qhadamardpower") {
+   MathStructure width=raw[0];width.eval(eo);
+   if(!width.isNumber())return 0;
+   MathStructure gate;gate.clearMatrix();gate.resizeMatrix(2,2,m_one);
+   MathStructure scale(2);scale.raise(Number(-1,2));scale.eval(eo);
+   gate.multiply(scale);gate.eval(eo);element(gate,1,1).negate();
+   out.set(CALCULATOR->getFunction("qtensorpow"),&gate,&width,NULL);out.eval(eo);return 1;
+  }
+  if(op=="qbinarypowersum" || op=="qprojectorproduct") {
+   MathStructure operators=raw[0];operators.eval(eo);
+   if(!operators.isVector() || !operators.size())return 0;
+   bool single=operators.isMatrix() && operators.rows() && operators.columns() && operators.getElement(1,1)->isNumber();
+   const MathStructure &first=single ? operators : operators[0];
+   if(!first.isMatrix() || !first.rows() || first.rows()!=first.columns())return 0;
+   size_t size=first.rows();
+   if(op=="qprojectorproduct") {
+    MathStructure dimension=raw[1];dimension.eval(eo);
+    if(!dimension.isInteger() || dimension.number()!=size)return 0;
+   }
+   MathStructure identity;identity.clearMatrix();identity.resizeMatrix(size,size,m_zero);
+   for(size_t j=1;j<=size;++j)*identity.getElement(j,j)=m_one;
+   MathStructure product=identity;
+   // Distribute in order. No commutation between distinct factors is needed.
+   for(size_t k=0;k<(single ? 1 : operators.size());++k) {
+    if(CALCULATOR->aborted())return 0;
+    const MathStructure &factor=single ? operators : operators[k];
+    if(!factor.isMatrix() || factor.rows()!=size || factor.columns()!=size)return 0;
+    MathStructure term(CALCULATOR->getFunction("qadd"),&identity,&factor,NULL);
+    term.eval(eo);
+    if(op=="qprojectorproduct") {term/=MathStructure(2);term.eval(eo);}
+    MathStructure previous=product;
+    product.set(CALCULATOR->getFunction("qmul"),&previous,&term,NULL);product.eval(eo);
+   }
+   out=product;return 1;
+  }
+  if(op=="qfixedby") {
+   MathStructure operators=raw[0],state=raw[1];operators.eval(eo);state.eval(eo);
+   if(!operators.isVector() || !state.isMatrix() || state.columns()!=1 || state.containsUnknowns())return 0;
+   bool single=operators.isMatrix() && operators.rows() && operators.columns() && operators.getElement(1,1)->isNumber();
+   for(size_t k=0;k<(single ? 1 : operators.size());++k) {
+    if(CALCULATOR->aborted())return 0;
+    const MathStructure &gate=single ? operators : operators[k];
+    if(!gate.isMatrix() || gate.containsUnknowns())return 0;
+    if(gate.rows()!=state.rows() || gate.columns()!=state.rows()) {out=0;return 1;}
+    MathStructure image(CALCULATOR->getFunction("qmul"),&gate,&state,NULL);
+    image.eval(eo);
+    if(!image.isMatrix())return 0;
+    if(!image.equals(state)) {out=0;return 1;}
+   }
+   out=1;return 1;
+  }
+  if(op=="qorderedpowers") {
+   MathStructure factors=raw[0],powers=raw[1];factors.eval(eo);powers.eval(eo);
+   bool single=factors.isMatrix() && factors.rows() && factors.columns() && factors.getElement(1,1)->isNumber();
+   size_t count=single ? 1 : factors.size();
+   if(!factors.isVector() || !count)return 0;
+   bool shared=powers.isInteger();
+   if(!shared && (!powers.isVector() || powers.size()!=count))return 0;
+   MathStructure accumulated;
+   for(size_t k=0;k<count;++k) {
+    if(CALCULATOR->aborted())return 0;
+    const MathStructure &factor=single ? factors : factors[k],&power=shared ? powers : powers[k];
+    if(!factor.isMatrix() || !power.isInteger())return 0;
+    MathStructure term(CALCULATOR->getFunction("qpower"),&factor,&power,NULL);
+    term.eval(eo);
+    if(!k)accumulated=term;
+    else {MathStructure left=accumulated;accumulated.set(CALCULATOR->getFunction("qmul"),&left,&term,NULL);accumulated.eval(eo);}
+   }
+   out=accumulated;return 1;
+  }
+  if(op=="qsignedequal") {
+   MathStructure left=raw[0],right=raw[1];left.eval(eo);right.eval(eo);
+   if(!left.isMatrix() || !right.isMatrix() || left.containsUnknowns() || right.containsUnknowns())return 0;
+   if(left.equals(right)) {out=1;return 1;}
+   right.negate();right.eval(eo);out=left.equals(right) ? 1 : 0;return 1;
+  }
+  if(op=="qallmembers") {
+   MathStructure entries=raw[0];entries.eval(eo);
+   // Indexed entries collapse to a single scalar when the family has length one.
+   if(!entries.isVector() && !entries.isNumber())return 0;
+   size_t count=entries.isVector() ? entries.size() : 1;
+   bool pending=false;
+   for(size_t j=0;j<count;++j) {
+    if(CALCULATOR->aborted())return 0;
+    const MathStructure &entry=entries.isVector() ? entries[j] : entries;
+    MathStructure member(CALCULATOR->getFunction("qmember"),&entry,&raw[1],NULL);
+    member.eval(eo);
+    if(member.isZero()) {out=0;return 1;}
+    if(!member.isOne())pending=true;
+   }
+   if(pending)return 0;
+   out=1;return 1;
+  }
+  if(op=="qstrictorder") {
+   MathStructure entries=raw[0],direction=raw[1];entries.eval(eo);direction.eval(eo);
+   if(!entries.isVector() || (!direction.isZero() && !direction.isOne()))return 0;
+   MathStructure relation(1);
+   for(size_t j=1;j<entries.size();++j) {
+    MathStructure pair=entries[j-1];
+    pair.transform(direction.isOne() ? COMPARISON_GREATER : COMPARISON_LESS,entries[j]);
+    relation.transform(STRUCT_LOGICAL_AND,pair);
+   }
+   out=relation;return 1;
+  }
+  if(op=="qspinnumber") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(value.isUnknown() || value.isSymbolic())return 0;
+   if(value.isNumber() && value.number().isReal() && !value.number().isNegative()) {
+    Number twice=value.number();
+    if(twice.multiply(2) && twice.isInteger()) {out=value;return 1;}
+   }
+   CALCULATOR->error(true,"A total-spin quantum number must be a nonnegative integer or half-integer.",NULL);return 0;
+  }
+  if(op=="qchebyshev") {
+   MathStructure degree=raw[0],argument=raw[1];degree.eval(eo);argument.eval(eo);
+   if(!degree.isNumber() || !argument.isNumber())return 0;
+   if(!degree.number().isInteger() || degree.number().isNegative() || degree.number()>Number(4096) ||
+      argument.number().includesInfinity()) {
+    CALCULATOR->error(true,"Chebyshev evaluation needs a degree from 0 to 4096 and a finite argument.",NULL);return 0;
+   }
+   Number previous(1),current=argument.number();
+   int n=degree.number().intValue();
+   for(int i=1;i<n;++i) {
+    if(CALCULATOR->aborted())return 0;
+    Number next=current;
+    if(!next.multiply(argument.number()) || !next.multiply(2) || !next.subtract(previous))return 0;
+    previous=current;current=next;
+   }
+   out.set(n ? current : previous);return 1;
+  }
+  if(op=="qdistancegreater") {
+   MathStructure left=raw[0],right=raw[1],threshold=raw[2];
+   left.eval(eo);right.eval(eo);threshold.eval(eo);
+   if(!left.isNumber() || !right.isNumber() || !threshold.isNumber())return 0;
+   left.subtract(right);left.eval(eo);
+   MathStructure distance(CALCULATOR->getFunction("abs"),&left,NULL);distance.eval(eo);
+   distance.transform(COMPARISON_GREATER,threshold);distance.eval(eo);out=distance;return 1;
+  }
+  if(op=="qpolynomialat") {
+   MathStructure coefficients=raw[0],argument=raw[1];
+   coefficients.eval(eo);argument.eval(eo);
+   if(coefficients.isSymbolic() || coefficients.isUnknown())return 0;
+   if(!coefficients.isVector() || coefficients.isMatrix() || coefficients.size()==0) {
+    CALCULATOR->error(true,"A polynomial filter needs a coefficient vector, constant term first.",NULL);return 0;
+   }
+   for(size_t i=0;i<coefficients.size();++i) {
+    if(!coefficients[i].isNumber() || coefficients[i].number().includesInfinity()) {
+     CALCULATOR->error(true,"Polynomial coefficients must be finite numbers.",NULL);return 0;
+    }
+   }
+   if(argument.containsUnknowns() || argument.isSymbolic() || argument.isFunction())return 0;
+   bool matrix=argument.isMatrix();
+   if(matrix ? argument.rows()!=argument.columns() : !argument.isNumber()) {
+    CALCULATOR->error(true,"A polynomial filter needs a scalar or square matrix.",NULL);return 0;
+   }
+   const bool oneByOne=matrix && argument.rows()==1;
+   if(oneByOne) {
+    MathStructure scalar=*argument.getElement(1,1);
+    argument=scalar;matrix=false;
+   }
+   if(argument.containsInfinity()) {
+    CALCULATOR->error(true,"Polynomial arguments must be finite.",NULL);return 0;
+   }
+   if(matrix)out.setToIdentityMatrix(argument.rows());
+   else out=1;
+   out.multiply(coefficients.last());out.eval(eo);
+   for(size_t i=coefficients.size()-1;i>0;--i) {
+    if(CALCULATOR->aborted())return 0;
+    out.multiply(argument);out.eval(eo);
+    if(matrix) {
+     if(!out.isMatrix() || out.rows()!=argument.rows() || out.columns()!=argument.columns())return 0;
+     for(size_t j=1;j<=argument.rows();++j)out.getElement(j,j)->add(coefficients[i-1]);
+    } else out.add(coefficients[i-1]);
+    out.eval(eo);
+   }
+   if(oneByOne) {
+    MathStructure scalar=out;
+    out.clearMatrix();out.resizeMatrix(1,1,scalar);
+   }
+   return 1;
+  }
+  if(op=="qrealvectormember") {
+   MathStructure value=raw[0],dimension=raw[1];value.eval(eo);dimension.eval(eo);
+   if(!dimension.isNumber())return 0;
+   if(!dimension.number().isInteger() || dimension.number().isNegative()) {
+    CALCULATOR->error(true,"A real vector space needs a nonnegative integer dimension.",NULL);return 0;
+   }
+   if(value.isFunction() || value.isSymbolic() || value.isUnknown())return 0;
+   if(!value.isVector() || (value.isMatrix() && value.rows()!=1 && value.columns()!=1)) {out=0;return 1;}
+   size_t count=value.isMatrix() ? value.rows()*value.columns() : value.size();
+   if(dimension.number()!=Number((long int)count)) {out=0;return 1;}
+   for(size_t k=0;k<count;++k) {
+    const auto &part=value.isMatrix() ? *value.getElement(value.rows()==1 ? 1 : k+1,value.rows()==1 ? k+1 : 1) : value[k];
+    if(!part.isNumber())return 0;
+    if(!part.number().isReal() || part.number().includesInfinity()) {out=0;return 1;}
+   }
+   out=1;return 1;
+  }
+  if(op=="qvectordot") {
+   MathStructure vectors[2]={raw[0],raw[1]};
+   for(auto &v:vectors) {
+    v.eval(eo);
+    if(v.isFunction() || v.isSymbolic() || v.isUnknown())return 0;
+    if(!v.isVector() || (v.isMatrix() && v.rows()!=1 && v.columns()!=1)) {
+     CALCULATOR->error(true,"A vector dot product needs two rows or columns.",NULL);return 0;
+    }
+    if(v.isMatrix()) {
+     MathStructure flat;flat.clearVector();
+     for(size_t j=0;j<v.rows()*v.columns();++j)
+      flat.addChild(*v.getElement(v.rows()==1 ? 1 : j+1,v.rows()==1 ? j+1 : 1));
+     v=flat;
+    }
+   }
+   if(vectors[0].size()!=vectors[1].size()) {
+    CALCULATOR->error(true,"A vector dot product needs equal lengths.",NULL);return 0;
+   }
+   out.set(CALCULATOR->getFunction("dot"),&vectors[0],&vectors[1],NULL);out.eval(eo);return 1;
+  }
+  if(op=="qvectorref") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(value.isSymbolic() || value.isUnknown() || (value.isFunction() && value.function()->referenceName()=="qindexedlabel"))return 0;
+   if(!value.isVector() || (value.isMatrix() && value.rows()!=1 && value.columns()!=1)) {
+    CALCULATOR->error(true,"A vector parameter requires a row or column vector.",NULL);return 0;
+   }
+   size_t count=value.isMatrix() ? value.rows()*value.columns() : value.size();
+   for(size_t k=0;k<count;++k) {
+    const MathStructure &part=value.isMatrix() ? *value.getElement(value.rows()==1 ? 1 : k+1,value.rows()==1 ? k+1 : 1) : value[k];
+    if(!part.representsScalar() || part.isUndefined() || (part.isNumber() && part.number().isInfinite(false))) {
+     CALCULATOR->error(true,"Vector parameters must contain finite scalar entries.",NULL);return 0;
+    }
+   }
+   out=value;return 1;
+  }
+  if(op=="qwireoperatorlike") {
+   MathStructure gate=raw[0],wire=raw[1],reference=raw[2];
+   gate.eval(eo);wire.eval(eo);reference.eval(eo);
+   if(gate.isMatrix() && !reference.isMatrix() && !gate.equals(raw[0])) {
+    out.set(this,&gate,&wire,&raw[2],NULL);return 1;
+   }
+   if(!gate.isMatrix() || !wire.isNumber() || !reference.isMatrix())return 0;
+   size_t n=reference.rows(),width=0;
+   for(size_t size=n;size>1;size>>=1)++width;
+   if(!n || n!=reference.columns() || (n&(n-1)) || gate.rows()!=2 || gate.columns()!=2 ||
+      !wire.number().isInteger() || wire.number().isNegative() || wire.number()>=Number((long int)width)) {
+    CALCULATOR->error(true,"A gate embedding needs a qubit register, a two-by-two gate and an in-range wire.",NULL);return 0;
+   }
+   size_t flip=size_t(1)<<wire.number().intValue();
+   out.clearMatrix();out.resizeMatrix(n,n,m_zero);
+   for(size_t c=0;c<n;++c) {
+    if(CALCULATOR->aborted())return 0;
+    size_t bit=(c & flip) ? 1 : 0;
+    *out.getElement((c & ~flip)+1,c+1)=*gate.getElement(1,bit+1);
+    *out.getElement((c | flip)+1,c+1)=*gate.getElement(2,bit+1);
+   }
+   return 1;
+  }
+  if(op=="qwireapply") {
+   MathStructure gate=raw[0],target=raw[1],control=raw[2],state=raw[3];
+   gate.eval(eo);target.eval(eo);control.eval(eo);state.eval(eo);
+   if(!gate.isMatrix() || !state.isMatrix() || !target.isNumber() || !control.isNumber())return 0;
+   size_t dimension=state.rows(),width=0;
+   for(size_t n=dimension;n>1;n>>=1)++width;
+   if(!dimension || (dimension & (dimension-1)) || state.columns()!=1 || gate.rows()!=2 || gate.columns()!=2 ||
+      !target.number().isInteger() || target.number().isNegative() || target.number()>=Number((long int)width) ||
+      !control.number().isInteger() || control.number()<Number(-1) || control.number()>=Number((long int)width) || control==target) {
+    CALCULATOR->error(true,"Indexed gates require a two-by-two gate, a qubit ket and distinct in-range wires.",NULL);return 0;
+   }
+   size_t flip=size_t(1)<<target.number().intValue();
+   size_t enable=control.number().isNegative() ? 0 : size_t(1)<<control.number().intValue();
+   out=state;
+   for(size_t low=0;low<dimension;++low) {
+    if((low & flip) || (enable && !(low & enable)))continue;
+    if(CALCULATOR->aborted())return 0;
+    for(size_t bit=0;bit<2;++bit) {
+     MathStructure value=*gate.getElement(bit+1,1),other=*gate.getElement(bit+1,2);
+     value.multiply(*state.getElement(low+1,1));other.multiply(*state.getElement((low|flip)+1,1));
+     value.add(other);value.eval(eo);
+     *out.getElement((bit ? low|flip : low)+1,1)=value;
+    }
+   }
+   return 1;
+  }
+  if(op=="qbasistransitions") {
+   MathStructure matrix=raw[0],inputs=raw[1],outputs=raw[2];
+   matrix.eval(eo);inputs.eval(eo);outputs.eval(eo);
+   // Evaluation represents a one-row matrix as a flat row vector.
+   if(matrix.isVector() && !matrix.isMatrix()) {
+    MathStructure row=matrix;matrix.clearVector();matrix.addChild(row);
+   }
+   if(!matrix.isMatrix()) {
+    if(matrix.isNumber() || matrix.isVector())CALCULATOR->error(true,"Basis transitions require a matrix operator.",NULL);
+    return 0;
+   }
+   // The expression printer may collapse a singleton index vector.
+   if(inputs.isNumber()) {MathStructure item=inputs;inputs.clearVector();inputs.addChild(item);}
+   if(outputs.isNumber()) {MathStructure item=outputs;outputs.clearVector();outputs.addChild(item);}
+   if(!inputs.isVector() || !outputs.isVector() || !inputs.size() || inputs.size()!=outputs.size()) {
+    CALCULATOR->error(true,"Basis transitions require equally sized lists of input and output indices.",NULL);return 0;
+   }
+   bool unresolved=false,mismatch=false;
+   for(size_t i=0;i<inputs.size();++i) {
+    if(CALCULATOR->aborted())return 0;
+    const MathStructure &input=inputs[i],&target=outputs[i];
+    if(!input.isNumber() || !target.isNumber())return 0;
+    if(!input.isInteger() || !target.isInteger() || input.isApproximate() || target.isApproximate() ||
+       input.number()<0 || input.number()>=matrix.columns() || target.number()<0 || target.number()>=matrix.rows()) {
+     CALCULATOR->error(true,"Basis transition indices must be exact integers within the operator dimensions.",NULL);return 0;
+    }
+    const size_t column=input.number().uintValue()+1, row=target.number().uintValue()+1;
+    for(size_t r=1;r<=matrix.rows();++r) {
+     const auto &cell=*matrix.getElement(r,column);
+     const auto relation=cell.compare(r==row ? m_one : m_zero);
+     if(COMPARISON_IS_NOT_EQUAL(relation))mismatch=true;
+     if(relation!=COMPARISON_RESULT_EQUAL)unresolved=true;
+    }
+   }
+   if(mismatch) {out=0;return 1;}
+   if(unresolved)return 0;
+   out=1;return 1;
+  }
+  if(op=="qzeroimage") {
+   MathStructure opMatrix=raw[0];opMatrix.eval(eo);
+   if(!opMatrix.isMatrix()) {
+    if(opMatrix.isFunction() || opMatrix.isSymbolic() || opMatrix.isUnknown())return 0;
+    CALCULATOR->error(true,"An all-zero input requires a square qubit operator.",NULL);return 0;
+   }
+   size_t n=opMatrix.rows();
+   if(n==0 || n!=opMatrix.columns() || (n & (n-1))) {
+    CALCULATOR->error(true,"An all-zero input requires a square operator of power-of-two dimension.",NULL);return 0;
+   }
+   out.clearMatrix();out.resizeMatrix(n,1,m_zero);
+   for(size_t r=0;r<n;++r)*out.getElement(r+1,1)=*opMatrix.getElement(r+1,1);
+   return 1;
+  }
+  if(op=="qoperatorref") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(!value.isMatrix()) {
+    if(value.equals(raw[0]))return 0;
+    out.set(this,&value,NULL);return 1;
+   }
+   out=value;return 1;
+  }
+  if(op=="qchannelendpoint") {
+   MathStructure action(CALCULATOR->getFunction("qkrausapply"),&raw[0],&raw[1],NULL);
+   action.eval(eo);
+   if(!action.isMatrix())return 0;
+   out.set(CALCULATOR->getFunction("limit"),&action,&raw[3],&raw[2],&m_zero,NULL);
+   return 1;
+  }
+  if(op=="qkrausapply") {
+   MathStructure operators=raw[0];operators.eval(eo);
+   if(!operators.isVector())return 0;
+   MathStructure density=raw[1];
+   if(operators.size() && operators[0].isVector() && density.isFunction() && density.size()==2 &&
+      (density.function()->referenceName()=="qadjacent" || density.function()->referenceName()=="qmul")) {
+    // Numeric basis labels take their dimension from the input columns of K.
+    // Named states remain editable until their actual vectors are supplied.
+    const auto &first=operators[0];
+    MathStructure dimension(static_cast<int>(first.isMatrix() ? first.columns() : first.size()));
+    auto resolve=[&](MathStructure &ket) {
+     if(!ket.isFunction() || ket.size()!=1 ||
+        (ket.function()->referenceName()!="qketstate" && ket.function()->referenceName()!="qnamedket"))return;
+     MathStructure index=ket[0];index.eval(eo);
+     if(index.isNumber())ket.set(CALCULATOR->getFunction("qbasis"),&index,&dimension,NULL);
+    };
+    resolve(density[0]);
+    if(density[1].isFunction() && density[1].size()==1 && density[1].function()->referenceName()=="qdag") {
+     resolve(density[1][0]);density[1].childrenUpdated();
+    }
+    density.childrenUpdated();
+   }
+   density.eval(eo);if(!density.isMatrix())return 0;
+   out.set(CALCULATOR->getFunction("qchannel"),&density,&operators,NULL);return 1;
+  }
+  if(op=="qstateaction") {
+   MathStructure states=raw;
+   for(unsigned k=0;k<2;++k) {
+    states[k].eval(eo);
+    if(!stateActionOperand(states[k],eo)) {
+     CALCULATOR->error(true,"A state mapping requires an input ket and an output ket.",NULL);return 0;
+    }
+   }
+   if(states.equals(raw))return 0;
+   out.set(this,&states[0],&states[1],NULL);return 1;
+  }
+  if(op=="qcheckaction") {
+   MathStructure gate=raw[0],action=raw[1],rows,columns;
+   gate.eval(eo);action.eval(eo);
+   if(!action.isFunction() || action.function()->referenceName()!="qstateaction" ||
+      !quantumMatrixShape(gate,rows,columns,eo)) {
+    CALCULATOR->error(true,"checkaction requires a matrix operator and a ket mapping.",NULL);return 0;
+   }
+   MathStructure applied(CALCULATOR->getFunction("qmul"),&gate,&action[0],NULL),equality(4,1);
+   out.set(CALCULATOR->getFunction("qcompare"),&applied,&action[1],&equality,NULL);return 1;
+  }
+  if(op=="qbinarylog") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(value.isVector()) {CALCULATOR->error(true,"A binary logarithm requires a scalar operand.",NULL);return 0;}
+   if(value.containsUnknowns())return 0;
+   MathStructure two(2);
+   out.set(CALCULATOR->getFunctionById(FUNCTION_ID_LOGN),&value,&two,NULL);return 1;
+  }
+  if(op=="qfloorlog2") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(!value.isNumber() && value.representsScalar() && value.containsUnknowns())return 0;
+   if(value.isNumber() && value.number().isRational() && !value.number().isApproximate() && value.number().isPositive()) {
+    // Align the leading binary digits. One exact comparison distinguishes
+    // the two possible exponents, including just below a power of two.
+    Number numerator=value.number().numerator(),denominator=value.number().denominator();
+    int shift=numerator.integerLength()-denominator.integerLength();
+    if(shift>=0) {if(!denominator.shiftLeft(shift))return 0;}
+    else if(!numerator.shiftLeft(-shift))return 0;
+    out=shift-(numerator<denominator ? 1 : 0);return 1;
+   }
+   MathStructure two(2),logarithm(CALCULATOR->getFunctionById(FUNCTION_ID_LOGN),&value,&two,NULL);
+   out.set(CALCULATOR->getFunctionById(FUNCTION_ID_FLOOR),&logarithm,NULL);return 1;
+  }
+  if(op=="qbitlength") {
+   MathStructure value=raw[0];value.eval(eo);
+   if(!value.isNumber() && value.representsScalar() && value.containsUnknowns())return 0;
+   if(!value.isInteger() || value.number().isNegative()) {
+    CALCULATOR->error(true,"Binary length requires a nonnegative integer.",NULL);return 0;
+   }
+   out=value.number().integerLength();return 1;
+  }
+  if(op=="qrecoverphase")return recoverPhaseFraction(out,raw,eo);
+  if(op=="qintegergcd" || op=="qmodpower" || op=="qmodpowerequal") {
+   MathStructure args=raw;
+   bool pending=false;
+   for(size_t k=0;k<args.size();++k) {
+    args[k].eval(eo);
+    if(args[k].isInteger() && !args[k].isApproximate() && (k!=2 || args[k].number().isPositive()))continue;
+    if(!args[k].isNumber() && args[k].containsUnknowns() && args[k].representsScalar()) {pending=true;continue;}
+    CALCULATOR->error(true,op=="qintegergcd" ? "Integer GCD requires two exact integers." : "Modular powers require exact integers and a positive modulus.",NULL);return 0;
+   }
+   if(pending)return 0;
+   if(op!="qintegergcd") {
+    if(args[1].number().isNegative()) {
+     Number divisor=args[0].number();
+     if(!divisor.gcd(args[2].number()) || !divisor.isOne()) {
+      CALCULATOR->error(true,"A negative modular exponent requires an invertible base.",NULL);return 0;
+     }
+    }
+    out.set(CALCULATOR->getFunctionById(FUNCTION_ID_POWER_MOD),&args[0],&args[1],&args[2],NULL);
+    if(op=="qmodpowerequal") {
+     out.eval(eo);
+     Number rhs=args[3].number();
+     if(!out.isInteger() || !rhs.mod(args[2].number()))return 0;
+     out=out.number()==rhs ? 1 : 0;
+    }
+    return 1;
+   }
+   // Polynomial GCD would assume two unbound integer labels are coprime.
+   Number result=args[0].number();
+   if(!result.gcd(args[1].number()))return 0;
+   out=result;return 1;
+  }
+  if(op=="qresidue") {
+   MathStructure modulus=raw[1];modulus.eval(eo);
+   if(modulus.isZero()) {CALCULATOR->error(true,"A modulus must be nonzero.",NULL);return 0;}
+   const MathStructure &value=raw[0];
+   const bool power=value.isPower() || (value.isFunction() && value.function()->referenceName()=="qpower" && value.size()==2);
+   if(power) {
+    // Bind each operand independently. In particular, substituting the
+    // exponent before the modulus must never materialize the full power.
+    MathStructure base=value[0],exponent=value[1];
+    base.eval(eo);exponent.eval(eo);
+    if(base.isInteger() && exponent.isInteger() && exponent.number().isNonNegative() &&
+       modulus.isInteger() && modulus.number().isPositive()) {
+     out.set(CALCULATOR->getFunctionById(FUNCTION_ID_POWER_MOD),&base,&exponent,&modulus,NULL);return 1;
+    }
+    if(base.containsUnknowns() || exponent.containsUnknowns() || modulus.containsUnknowns())return 0;
+   }
+   out.set(CALCULATOR->getFunctionById(FUNCTION_ID_MOD),&value,&modulus,NULL);return 1;
+  }
+  if(op=="qmatrixdimensions") {
+   MathStructure dimensions=raw;
+   for(size_t axis=0;axis<2;++axis) {
+    dimensions[axis].eval(eo);
+    const MathStructure &count=dimensions[axis];
+    if(count.containsUnknowns() && count.representsScalar())continue;
+    if(!count.isNumber() || !count.number().isInteger() || count.number()<1) {
+     CALCULATOR->error(true,"Matrix dimensions must be positive integers.",NULL);return 0;
+    }
+   }
+   if(dimensions.equals(raw))return 0;
+   out.set(this,&dimensions[0],&dimensions[1],NULL);return 1;
+  }
+  if(op=="qimplicitidentity" || op=="qidentitylike") {
+   MathStructure rows(2),columns;
+   if(op=="qidentitylike" && !matrixShape(raw[0],rows,columns,eo)) {
+    MathStructure product=raw[0];product.eval(eo);
+    if(!matrixShape(product,rows,columns,eo)) {
+     if(product.containsUnknowns() || !product.isNumber())return 0;
+     // A row-column contraction is represented by a scalar.
+     out=m_one;return 1;
+    }
+   }
+   out.set(CALCULATOR->getFunction("qidentity"),&rows,NULL);out.eval(eo);return 1;
+  }
   if(op=="qcomputationalket") {
    MathStructure index=raw[0];index.eval(eo);
-   bool pending=!index.isNumber() && index.representsScalar() && index.containsUnknowns();
+   if(isQuantumBitLabel(index)) {
+    out.set(CALCULATOR->getFunction("qketstate"),&index,NULL);return 1;
+   }
+   bool pending=index.containsUnknowns() && (index.representsScalar() ||
+    (index.isFunction() && (index.function()->referenceName()=="qoplus" || index.function()->referenceName()=="qbitxor")));
    if(!pending && (!index.isNumber() || !index.number().isInteger() || index.number()<0)) {
     CALCULATOR->error(true,"A computational basis index must be a nonnegative integer.",NULL);return 0;
    }
@@ -569,12 +1241,32 @@ class QuantumAlgebraFunction: public MathFunction {
    while(right.representsScalar()) {
     // An unassigned scalar name may later be replaced by an operator. Keep
     // the original grouping decision available until its type is settled.
-    if(right.containsUnknowns())return 0;
+    if(right.containsUnknowns()) {
+     if(next==1 && !right.equals(factors[0])) {
+      MathStructure resolved=factors;resolved[0]=right;resolved.childrenUpdated();
+      out.set(this,&raw[0],&resolved,NULL);return 1;
+     }
+     return 0;
+    }
     if(next==factors.size())break;
     if(CALCULATOR->aborted())return 0;
     MathStructure scaled;
     scaled.set(CALCULATOR->getFunction("qadjacent"),&right,&factors[next],NULL);
     scaled.eval(eo);right=scaled;++next;
+   }
+   // A grouped expression such as (2|a>) also supplies the column
+   // of an outer product. The following row completes the tensor factor.
+   if(next<factors.size() && right.isMatrix() && right.columns()==1) {
+    MathStructure row=factors[next];row.eval(eo);
+    if(!row.isVector() && row.containsUnknowns()) {
+     MathStructure left=raw[0];left.eval(eo);
+     if(left.equals(raw[0]) || !left.isMatrix())return 0;
+     out.set(this,&left,&factors,NULL);return 1;
+    }
+    if(row.isVector() && row.size() && (!row.isMatrix() || row.rows()==1)) {
+     MathStructure column=right;
+     right.set(CALCULATOR->getFunction("qmul"),&column,&row,NULL);right.eval(eo);++next;
+    }
    }
    out.set(CALCULATOR->getFunction("qtensor"),&raw[0],&right,NULL);
    while(next<factors.size()) {
@@ -610,6 +1302,29 @@ class QuantumAlgebraFunction: public MathFunction {
    }
    return 1;
   }
+  // Only the top-left block of the middle factor is nonzero. All
+  // unspecified blocks in the outside factors multiply zero.
+  if(op=="qmul" || op=="qadjacent") {
+   auto product=[](const MathStructure &v) {
+    return v.isFunction() && v.size()==2 && (v.function()->referenceName()=="qmul" || v.function()->referenceName()=="qadjacent");
+   };
+   bool left=product(raw[0]);
+   if(left || product(raw[1])) {
+    const auto &column=left ? raw[0][0] : raw[0],&corner=left ? raw[0][1] : raw[1][0],&row=left ? raw[1] : raw[1][1];
+    auto form=[](const MathStructure &v,const char *name,size_t size) {
+     return v.isFunction() && v.function()->referenceName()==name && v.size()==size;
+    };
+    if(form(column,"qopenblockcolumn",2) && form(corner,"qcornerdensity",2) && form(row,"qopenblockrow",2) &&
+       form(column[0],"qblockroots",1) && form(row[0],"qblockroots",1) &&
+       column[1].isInteger() && corner[1].isInteger() && row[1].isInteger()) {
+     MathStructure minimum=column[1];
+     if(corner[1].number()>minimum.number())minimum=corner[1];
+     if(row[1].number()>minimum.number())minimum=row[1];
+     out.set(CALCULATOR->getFunction("qmeasurementblockproduct"),&column[0][0],&corner[0],&row[0][0],&minimum,NULL);
+     return 1;
+    }
+   }
+  }
   if((op=="qmul" || op=="qadjacent") && raw.size()==2 && raw[1].isFunction() && raw[1].size()==2 && raw[1].function()->referenceName()=="qbasis") {
    const MathStructure *gate=&raw[0];bool inverse=false;
    if(gate->isFunction() && gate->size()==1 && gate->function()->referenceName()=="qdag") {inverse=true;gate=&(*gate)[0];}
@@ -632,6 +1347,15 @@ class QuantumAlgebraFunction: public MathFunction {
     normalization.raise(Number(-1,2));expanded.set(CALCULATOR->getFunction("qmul"),&normalization,&sum,NULL);
     out.set(CALCULATOR->getFunction("qfourierdomain"),&expanded,&index,&dimension,NULL);out.eval(eo);return 1;
    }
+  }
+  if(op=="qphysicalunit") {
+   Unit *unit=CALCULATOR->getActiveUnit(raw[0].symbol());
+   const std::string &name=raw[1].symbol();
+   Prefix *prefix=name.empty() ? NULL : CALCULATOR->getPrefix(name);
+   if(!unit || (!name.empty() && !prefix)) {
+    CALCULATOR->error(true,"Unknown physical unit or prefix.",NULL);return 0;
+   }
+   out.set(unit,prefix);return 1;
   }
   if(op=="qfrequency") {
    const std::string name=raw[0].symbol();
@@ -658,7 +1382,8 @@ class QuantumAlgebraFunction: public MathFunction {
    MathStructure argument=raw[0];argument.eval(exact);
    // Direct trigonometric AST calls bypass AngleArgument parsing; attach the
    // radian unit explicitly so exact evaluation sees an angle in every mode.
-   if(op=="qsin" || op=="qcos" || op=="qtan")argument.multiply(CALCULATOR->getRadUnit());
+   if((op=="qsin" || op=="qcos" || op=="qtan") && !contains_angle_unit(argument,radians.parse_options))
+    argument.multiply(CALCULATOR->getRadUnit());
    out.set(function,&argument,NULL);out.eval(exact);
    if(out.containsFunction(function) && eo.approximation!=APPROXIMATION_EXACT)out.eval(radians);
    // Direct functions retain the explicit radian unit in their symbolic argument.
@@ -673,8 +1398,8 @@ class QuantumAlgebraFunction: public MathFunction {
   // Text ket labels retain their full name; resolve explicitly registered
   // variables without routing the label through the ordinary expression parser.
   if(op=="qketstate" && args[0].isSymbolic()) {
-   Variable *state=CALCULATOR->getActiveVariable(args[0].symbol());
-   if(state && !state->isBuiltin())args[0].set(state);
+   Variable *state=ketVariable(args[0].symbol());
+   if(state)args[0].set(state);
    else {
     // A declared family gives a simple subscript its parameter meaning.
     // Explicit named states take precedence; undeclared labels stay opaque.
@@ -691,7 +1416,23 @@ class QuantumAlgebraFunction: public MathFunction {
    }
   }
   size_t evaluatedArguments=0;
+  if(op=="qsub" || op=="qadd")for(size_t k=0;k<2;++k) {
+   if(!args[k].isFunction() || args[k].function()->referenceName()!="qimplicitidentity")continue;
+   MathStructure other=args[1-k],rows,columns;
+   other.eval(eo);
+   if(matrixShape(other,rows,columns,eo))args[k].set(CALCULATOR->getFunction("qidentity"),&rows,NULL);
+   else if(unresolvedMatrixOperand(other))return 0;
+  }
   if((op=="qmul" || op=="qadjacent") && args.size()==2) {
+   // The ket supplies the space on which the unindexed identity acts.
+   if(args[0].isFunction() && args[0].function()->referenceName()=="qimplicitidentity") {
+    if(args[1].isFunction()) {
+     const auto &name=args[1].function()->referenceName();
+     if(name=="qketstate" || name=="qnamedket" || name=="qcomputationalket") {out=args[1];return 1;}
+    }
+    MathStructure operand=args[1];operand.eval(eo);
+    if(operand.isMatrix() && operand.columns()==1) {out=operand;return 1;}
+   }
    args[0].eval(eo);MathStructure rows,columns;
    evaluatedArguments=1;
    // Juxtaposed columns mean a tensor product, not operator application.
@@ -703,7 +1444,9 @@ class QuantumAlgebraFunction: public MathFunction {
   for(size_t j=evaluatedArguments;j<args.size();++j)args[j].eval(eo);
   // Retain evaluated basis declarations even when the surrounding operation
   // must remain symbolic (for example, an overlap between distinct bases).
-  if(!args.equals(raw) && (args.containsFunction(CALCULATOR->getFunction("qorthoket"))>0 ||
+  auto sum=CALCULATOR->getFunction("qsum");
+  if(!args.equals(raw) && ((sum && raw.containsFunction(sum)>0 && !args.containsFunction(sum)) ||
+     args.containsFunction(CALCULATOR->getFunction("qorthoket"))>0 ||
      args.containsFunction(CALCULATOR->getFunction("qorthofamilyket"))>0)) {
    out=MathStructure(this,static_cast<MathStructure*>(NULL));
    for(size_t j=0;j<args.size();++j)out.addChild(args[j]);
@@ -719,9 +1462,12 @@ class QuantumAlgebraFunction: public MathFunction {
    }
   }
   if(op=="qketstate" && args[0].isFunction() && args[0].function()->referenceName()=="qset" && args[0].size()==1 && args[0][0].isVector()) {
+   if(!args[0][0].size()) {CALCULATOR->error(true,"A uniform set ket requires a nonempty set.",NULL);return 0;}
    MathStructure entries=args[0][0];args[0]=entries;
   }
   const MathStructure &a=args[0];
+  if(op=="qadjacent" && a.isFunction() && a.function()->referenceName()=="qset" && isQuantumBitLabel(args[1]))
+   return applyQuantumBinaryGraph(out,a,args[1],eo);
   if((op=="qadd" || op=="qmul" || op=="qadjacent" || op=="qdensity") &&
      args.containsFunction(CALCULATOR->getFunction("qorthoket"))>0) {
    MathStructure expression(this,static_cast<MathStructure*>(NULL)),dimension;
@@ -801,10 +1547,39 @@ class QuantumAlgebraFunction: public MathFunction {
    out=a;return 1;
   }
   if(op=="qindexxor" || op=="qoplus") {
+   // A Boolean oracle can return an integer bit for a one-bit register.
+   for(size_t k=0;k<2;++k) {
+    const MathStructure &word=args[k], &bit=args[1-k];
+    if(isQuantumBitLabel(word) && bit.isNumber() && (bit.isZero() || bit.isOne())) {
+     MathStructure label(CALCULATOR->getFunction("qbitlabel"),&bit,&m_one,NULL);
+     out.set(CALCULATOR->getFunction("qbitxor"),&word,&label,NULL);return 1;
+    }
+   }
+   if(isQuantumBitLabel(a) && isQuantumBitLabel(args[1])) {
+    out.set(CALCULATOR->getFunction("qbitxor"),&a,&args[1],NULL);
+    return 1;
+   }
    // A computed index may contain matrix expressions such as trace(A oplus B).
    if(a.isMatrix() && args[1].isMatrix()) {
     out.set(CALCULATOR->getFunction("qdirectsum"), &a, &args[1], NULL);out.eval(eo);
     return out.isMatrix() ? 1 : 0;
+   }
+   // A free operand can later be bound to an integer, a word or a matrix.
+   // Keep the operator until the binding determines which operation applies.
+   auto pending=[](const MathStructure &v) {
+    if(v.isFunction() && v.function()->referenceName()=="qregisterword")return true;
+    return v.isSymbolic() || v.isUnknown() || (v.containsUnknowns() && (v.representsScalar() ||
+     (v.isFunction() && (v.function()->referenceName()=="qnamedapplication" || v.function()->referenceName()=="qgraphapply" ||
+       v.function()->referenceName()=="qcenterdot" || v.function()->referenceName()=="qbitdot" || v.function()->referenceName()=="qoplus"))));
+   };
+   if(pending(a) || pending(args[1])) {
+    for(size_t j=0;j<2;++j) {
+     const MathStructure &v=args[j];
+     if(pending(v) || v.isMatrix() || isQuantumBitLabel(v) ||
+        (v.isNumber() && v.number().isInteger() && !v.number().isNegative()))continue;
+     CALCULATOR->error(true,"Scalar XOR requires nonnegative integer operands.",NULL);return 0;
+    }
+    return 0;
    }
    for(size_t j=0;j<2;++j)if(!args[j].isNumber() || !args[j].number().isInteger() || args[j].number()<0) {
     CALCULATOR->error(true,"Scalar XOR requires nonnegative integer operands.",NULL);return 0;
@@ -845,6 +1620,9 @@ class QuantumAlgebraFunction: public MathFunction {
    }
   }
   if(op=="qdag" && quantumOperatorAdjoint(a,out))return 1;
+  // An unbound capital letter can denote an operator. Retain its adjoint
+  // across Copy until substitution supplies its entries and dimensions.
+  if(op=="qdag" && a.isSymbolic() && a.symbol().size()==1 && a.symbol()[0]>='A' && a.symbol()[0]<='Z')return 0;
   if((op=="qdag" || op=="qconj" || op=="qtranspose") && !a.isVector() && !a.representsScalar())return 0;
   if(op=="qdag") { out=dagger(a,eo); return 1; }
   if(op=="qconj") { out=dagger(a,eo); if(a.isMatrix()) transposeQuantumMatrix(out); return 1; }
@@ -869,6 +1647,12 @@ class QuantumAlgebraFunction: public MathFunction {
      out=left[0].equals(b[0]) ? m_one : m_zero;return 1;
     }
    }
+   // An indexed operator can later receive a matrix value. Reordering it
+   // with an unknown factor here would change the result after substitution.
+   if((indexedUppercaseFactor(a) && !b.isNumber()) || (indexedUppercaseFactor(b) && !a.isNumber())) {
+    if(!args.equals(raw)){out.set(this,&a,&b,NULL);return 1;}
+    return 0;
+   }
    // Retain operand order until symbolic operators and states have dimensions.
    if((!a.isVector() && !a.representsScalar()) || (!args[1].isVector() && !args[1].representsScalar()))return 0;
    if(a.isMatrix() && args[1].isMatrix() && a.columns()!=args[1].rows()) { CALCULATOR->error(true,"Quantum matrix dimensions do not match.",NULL); return 0; }
@@ -880,6 +1664,20 @@ class QuantumAlgebraFunction: public MathFunction {
   // Keep the wrapper so a later substitution is checked for square shape.
   // Returning without a replacement retains the original ordered quantum AST,
   // including during clipboard serialization and subsequent substitutions.
+  // The norm-defining trace can receive a scalar after evaluating a
+  // one-by-one Gram matrix. Verify the original matrix dimensions before
+  // returning that scalar as the trace.
+  if(op=="qtrace" && a.isNumber() && raw[0].isFunction() && raw[0].function()->referenceName()=="qsqrt" && raw[0].size()==1) {
+   const MathStructure &radicand=raw[0][0];
+   MathStructure rows,columns;
+   if(matrixShape(radicand,rows,columns,eo) && rows.isOne() && columns.isOne()) {out=a;return 1;}
+   if(radicand.isFunction() && radicand.size()==2 &&
+      (radicand.function()->referenceName()=="qadjacent" || radicand.function()->referenceName()=="qmul")) {
+    MathStructure innerLeft,innerRight;
+    if(matrixShape(radicand[0],rows,innerLeft,eo) && matrixShape(radicand[1],innerRight,columns,eo) &&
+       rows.isOne() && columns.isOne() && innerLeft.equals(innerRight)) {out=a;return 1;}
+   }
+  }
   if(op=="qtrace" && !a.isVector() && unresolvedMatrixOperand(a)) {
    MathStructure rows,columns;
    if(a.isFunction() && a.size()==2 && matrixShape(a,rows,columns,eo) && rows.equals(columns)) {
@@ -936,6 +1734,28 @@ class QuantumAlgebraFunction: public MathFunction {
     return 0;
    }
   }
+  if((op=="qnorm" || op=="qnormalize") && !a.isVector() && a.containsUnknowns()) {
+   if(a.isUnknown() || a.isSymbolic())return 0;
+   MathStructure rows,columns;
+   if(matrixShape(a,rows,columns,eo)) {
+    if(unequalKnownDimensions(columns,m_one))CALCULATOR->error(true,"norm and normalize require a column ket.",NULL);
+    return 0;
+   }
+   // A tensor of named kets is a column even before its dimension is known.
+   // Retain its normalization constraint until the states are supplied.
+   if(a.isFunction() && a.function()->referenceName()=="qtensor" && stateActionOperand(a,eo))return 0;
+   if(a.isFunction() && a.function()->referenceName()=="qtensorseries" && a.size() &&
+      a[0].isFunction() && a[0].function()->referenceName()=="qindexedket")return 0;
+   // A weighted sum of kets may have no known dimension until its domain
+   // is bound. Keep the operation so the resulting column is checked then.
+   if(a.isFunction() && unresolvedMatrixOperand(a)) {
+    const std::string &name=a.function()->referenceName();
+    if(name=="qsumset" || name=="qsum" || name=="qadjacent" || name=="qmul" ||
+       name=="qadd" || name=="qsub" || name=="qketstate" || name=="qstatecall")return 0;
+   }
+  }
+  if(op=="qregistercontrol" && !a.isMatrix() && a.containsUnknowns() && unresolvedMatrixOperand(a))return 0;
+  if(op=="qnorm" && a.isZero()) {out.clear();return 1;}
   if(!a.isMatrix()) { CALCULATOR->error(true,"Quantum operation requires a matrix (kets are column matrices).",NULL); return 0; }
   if(op=="qtensorpow") {
    int count=args[1].number().intValue(); out.setToIdentityMatrix(1);
@@ -980,7 +1800,7 @@ class QuantumAlgebraFunction: public MathFunction {
    for(size_t r=0;r<n;++r) for(size_t c=0;c<n;++c) element(out,offset+r,offset+c)=element(a,r,c);
    return 1;
   }
-  if(op=="qcontrolled") {
+  if(op=="qcontrolled" || op=="qregistercontrol") {
    size_t n=a.rows(); if(n!=a.columns() || n>256) { CALCULATOR->error(true,"Controlled gates require a square matrix of dimension at most 256.",NULL); return 0; }
    out.setToIdentityMatrix(n*2); for(size_t r=0;r<n;++r) for(size_t c=0;c<n;++c) element(out,r+n,c+n)=element(a,r,c); return 1;
   }
@@ -1027,15 +1847,51 @@ void registerQuantumAlgebra(Calculator &calculator) {
  calculator.addFunction(new QuantumMatrixParameter());
  calculator.addFunction(new QuantumMatrixAssumption());
  calculator.addFunction(new QuantumMatrixAssumption(true));
+ calculator.addFunction(new QuantumMatrixAssumption(false,true));
+ calculator.addFunction(new QuantumMatrixAssumption(true,true));
  calculator.addFunction(new QuantumMatrixConstructor<MatrixFunction>("qmatrix"));
  calculator.addFunction(new QuantumMatrixConstructor<IdentityMatrixFunction>("qidentity"));
+ calculator.addFunction(new QuantumAlgebraFunction("qmatrixdimensions",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qimplicitidentity",0));
+ calculator.addFunction(new QuantumAlgebraFunction("qidentitylike",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qregistercontrol",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qfloorlog2",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qbinarylog",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qbitlength",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qrecoverphase",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qintegergcd",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qmodpower",3));
+ calculator.addFunction(new QuantumAlgebraFunction("qmodpowerequal",4));
+ calculator.addFunction(new QuantumAlgebraFunction("qresidue",2));
  calculator.addFunction(new QuantumAlgebraFunction("qfrequency",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qphysicalunit",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qbinarypowersum",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qprojectorproduct",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qfixedby",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qorderedpowers",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qsignedequal",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qallmembers",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qstrictorder",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qchebyshev",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qspinnumber",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qdistancegreater",3));
+ calculator.addFunction(new QuantumAlgebraFunction("qpolynomialat",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qrealvectormember",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qvectordot",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qvectorref",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qbasistransitions",3));
+ calculator.addFunction(new QuantumAlgebraFunction("qzeroimage",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qwireapply",4));
+ calculator.addFunction(new QuantumAlgebraFunction("qwireoperatorlike",3));
+ calculator.addFunction(new QuantumAlgebraFunction("qoperatorref",1));
+ calculator.addFunction(new QuantumAlgebraFunction("qkrausapply",2));
+ calculator.addFunction(new QuantumAlgebraFunction("qchannelendpoint",4));
  calculator.addFunction(new QuantumAlgebraFunction("qadd",2));
  calculator.addFunction(new QuantumAlgebraFunction("qsub",2));
  for(const char *name:{"qasin","qacos","qatan","qsin","qcos","qtan"})calculator.addFunction(new QuantumAlgebraFunction(name,1));
  calculator.addFunction(new QuantumAlgebraFunction("qketstate",1));
  calculator.addFunction(new QuantumAlgebraFunction("qnamedket",1));
  calculator.addFunction(new QuantumAlgebraFunction("qcomputationalket",1));
- for(const auto &entry:{std::pair<const char *,int>("qbasis",2),{"qfourierdomain",3},{"qindexxor",2},{"qoplus",2},{"qdag",1},{"qconj",1},{"qtranspose",1},{"qmul",2},{"qadjacent",2},{"qtensorchain",2},{"qtensorpow",2},{"qnorm",1},{"qnormalize",1},{"qdensity",1},{"qtrace",1},{"qcontrol",3},{"qcontrolpattern",4},{"qcontrolled",1},{"qcomm",2},{"qanticomm",2},{"qtensor",2},{"qdirectsum",2}})
+ for(const auto &entry:{std::pair<const char *,int>("qbasis",2),{"qstateaction",2},{"qcheckaction",2},{"qfourierdomain",3},{"qindexxor",2},{"qoplus",2},{"qdag",1},{"qconj",1},{"qtranspose",1},{"qmul",2},{"qadjacent",2},{"qtensorchain",2},{"qtensorpow",2},{"qhadamardpower",1},{"qjwimage",3},{"qspinladder",3},{"qpropagator",2},{"qkrylovstates",4},{"qoperatorunequal",2},{"qnorm",1},{"qnormalize",1},{"qdensity",1},{"qtrace",1},{"qcontrol",3},{"qcontrolpattern",4},{"qcontrolled",1},{"qcomm",2},{"qanticomm",2},{"qtensor",2},{"qdirectsum",2}})
   calculator.addFunction(new QuantumAlgebraFunction(entry.first,entry.second));
 }

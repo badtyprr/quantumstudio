@@ -1,0 +1,39 @@
+{
+  "task": "DEV-15",
+  "scope": "Extended offline provider and pulse/analog validators (IBM Qiskit Runtime V2, CUDA-Q async REST, Pulser, Bloqade, IBM dynamic timing)",
+  "date": "2026-12-17",
+  "base_revision": "786f5b92",
+  "adapters": {
+    "windows/dev15-provider/offline_adapter.py": {
+      "sha256": "ca578df2425602c5a5e3cb375fedc9a214fcc5f9ca3128403674ec3626d6b532",
+      "tests_passed": 40
+    },
+    "windows/dev15-provider/ibm_runtime_adapter.py": {
+      "sha256": "005507cfc5f0ea1990aa3b5e43688f46a142c662d4ce9505d8686f164d32aae6",
+      "modes": ["job", "batch", "session"],
+      "primitives": ["sampler_v2", "estimator_v2"],
+      "tests_passed": 3
+    },
+    "windows/dev15-provider/cudaq_async_adapter.py": {
+      "sha256": "75f227b0afd8c06ca2d9ca0cfcfc3e77d0350ee831fb0e495e9babd020717bfe",
+      "kinds": ["sample", "observe"],
+      "explicit_local_rejection": ["qpp-cpu", "density-matrix-cpu", "tensornet", "nvidia-mqpu"],
+      "tests_passed": 3
+    },
+    "windows/dev15-provider/pulse_analog_adapter.py": {
+      "sha256": "65ac20dfb91ceee9a72df1256ee43b1be96d0dc4b33c72e038635c3a98468497",
+      "validators": ["validate_pulser_sequence", "validate_bloqade_program", "validate_ibm_timing_schedule", "unsupported_live_workflow"],
+      "tests_passed": 3
+    }
+  },
+  "test_sha256": {
+    "windows/dev15-provider/test_offline_adapter.py": "8234f8d43709ce1c2749b9134ea12e858e496b0791970ca68a8374c5d7136b58",
+    "windows/dev15-provider/test_ibm_runtime_adapter.py": "0bb05dbc9b3d1e3248fb9afce86bd0ec7972dcc8f519b036821f1ffb9b477fc2",
+    "windows/dev15-provider/test_cudaq_async_adapter.py": "a9ce20552ce77a4b7b49dfe44ee4bb12e9619bdf41f2bad70de81e6b9d737bae",
+    "windows/dev15-provider/test_pulse_analog_adapter.py": "060dc6c530c528113febd11d4a042f45ca29e523e8198ec54fe8a15fcbdf490d"
+  },
+  "verification_modes": ["python -B", "python -B -O"],
+  "external_boundaries": [
+    "Live cloud credentials, paid job submission, remote device queues, and live hardware calibrations remain external."
+  ]
+}

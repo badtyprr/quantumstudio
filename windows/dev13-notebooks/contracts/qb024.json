@@ -1,0 +1,267 @@
+{
+  "version": 2,
+  "id": "qb024",
+  "route": "selected-cells/direct-native-execution",
+  "profile": "transpiler-win-py312",
+  "source": {
+    "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_qbraid_provider_aws_devices.ipynb",
+    "revision": "86787e1ba372facc224f925189755e69c479828b",
+    "sha256": "421214ae6b2701d8bdd3c721741d17bd70a4709c617766dcf3f9472622565dd9",
+    "cells": [
+      {
+        "index": 0,
+        "type": "markdown",
+        "sha256": "1af93f43125d543a8f32910a4051e022eeb47e2ea9dc60757ed42dbcb63ccbd0"
+      },
+      {
+        "index": 1,
+        "type": "code",
+        "sha256": "93a4ac5a0f6cd2a3d60dd01a8a787841fe1e600cd91f0d8eeb5fec21784340fe"
+      },
+      {
+        "index": 2,
+        "type": "code",
+        "sha256": "c437665f7b23d399b52db60ad31cf65537ae9202c367c88616fe721415d92fd9"
+      },
+      {
+        "index": 3,
+        "type": "markdown",
+        "sha256": "23212ef8a6c9b42ec47ff780fa63dc97b029de7fdcef31cb973caaafd63f2d6b"
+      },
+      {
+        "index": 4,
+        "type": "code",
+        "sha256": "b03b93210f790fb0aec055cc8df85d1e9afee45c9e5393987b64648abe1bd3c3"
+      },
+      {
+        "index": 5,
+        "type": "code",
+        "sha256": "1d3ca204a8b43dad1344ca825f92e7bda3017321e625efba041c8b2f8bf6c286"
+      },
+      {
+        "index": 6,
+        "type": "markdown",
+        "sha256": "af340cf992059c994aa3badda41f6bbc446152d22c4e1590831fbed1584e74b7"
+      },
+      {
+        "index": 7,
+        "type": "code",
+        "sha256": "5c39cd66c03fe329c709c3e6f4ccebddcb644aeca1483f0621a73e42114887f8"
+      },
+      {
+        "index": 8,
+        "type": "code",
+        "sha256": "a22c6cd46af20bfb18660410b58014072057b03b679bfd50296d055e0d997dd0"
+      },
+      {
+        "index": 9,
+        "type": "markdown",
+        "sha256": "f01859f4100032384c35b0874b7bc01caac05028887602171df5231e0662f468"
+      },
+      {
+        "index": 10,
+        "type": "markdown",
+        "sha256": "6a8d988d399ac0dff03df6a609078ba7345e388bb44980d1ac51b8672a6889bc"
+      },
+      {
+        "index": 11,
+        "type": "markdown",
+        "sha256": "57b359e435d3f9d7d6434010fa1526b9dd5a4babdeedbd6237d32f9fce466364"
+      },
+      {
+        "index": 12,
+        "type": "markdown",
+        "sha256": "1d36748a8e898df5b0900f239b049601594bd6f55607d51ed8a4bdf39450c0f7"
+      },
+      {
+        "index": 13,
+        "type": "markdown",
+        "sha256": "476ebfe115f600328aee768f55d7302b3f7300a1dd5bf541485394c7b2333a0a"
+      },
+      {
+        "index": 14,
+        "type": "code",
+        "sha256": "e36b295d5de77a120d741bf1f3396594640b4c2e12a1185d6465aea8c4f943fe"
+      },
+      {
+        "index": 15,
+        "type": "code",
+        "sha256": "c54a4d0258b0f95a57c07dcb4fe997f456be79e993f19eca2ca300cb8bd6feb9"
+      },
+      {
+        "index": 16,
+        "type": "markdown",
+        "sha256": "2755bbc4bc7989fadbc0c8b13c33168999877bc42c386e9564e1b5cf0a34c086"
+      },
+      {
+        "index": 17,
+        "type": "code",
+        "sha256": "32c6cc4f75684211752b9e20218cf4c3e900d629a88944846d59513708d17182"
+      },
+      {
+        "index": 18,
+        "type": "markdown",
+        "sha256": "0cd8006662ac6b522f614ab27c14a2ffee86aa850a25a5187a0528104edf16d0"
+      },
+      {
+        "index": 19,
+        "type": "markdown",
+        "sha256": "a34d10318ed4f4bb759560939de3999b50a25454d6a4423550bd4fc2b100168e"
+      },
+      {
+        "index": 20,
+        "type": "code",
+        "sha256": "003af81b2fceaf018c141f782b25a3ff88e2aebbe5cf60c08d848fae9b81b20d"
+      },
+      {
+        "index": 21,
+        "type": "code",
+        "sha256": "c7cbf4b7de4177eed1e0e2709855e8cfad9fbe6c60eb8dc331362d66961d08ee"
+      },
+      {
+        "index": 22,
+        "type": "markdown",
+        "sha256": "6445fe7939d75502d4d35ff401c7a7702d531c4b56f1c03d0df37f4d11eb27e4"
+      },
+      {
+        "index": 23,
+        "type": "code",
+        "sha256": "eda174d34f931df3eb2be40d12c6502a6d33b166f5e14cb497ebbd6c109ed10f"
+      },
+      {
+        "index": 24,
+        "type": "markdown",
+        "sha256": "9a650497b998fac3c5bf44b70bbc9f7ffe9686c14c7558ec25fb6404cd78bade"
+      },
+      {
+        "index": 25,
+        "type": "code",
+        "sha256": "3ccc2ec7f7e80fa29141d674a698ec7dba66454cf3d6e5e3ca4af13a7b20a75d"
+      },
+      {
+        "index": 26,
+        "type": "code",
+        "sha256": "0713221ef570fc9a68be178750ceb760e8c7636a35b7478e85c162724cbb8acc"
+      },
+      {
+        "index": 27,
+        "type": "markdown",
+        "sha256": "d0384f5a95d877aadd9680155fdd1d8ee2177fe34bc661e988640734e8a0d04f"
+      },
+      {
+        "index": 28,
+        "type": "code",
+        "sha256": "ccfb589fb5e79cc7da2e3b29873e4fb70887360a7eb8cabc615631d7edec5305"
+      },
+      {
+        "index": 29,
+        "type": "code",
+        "sha256": "732c22164adeffd8b3e64c32ce5bf9eac0d439be2e104f0797c02b8f6f93b8a6"
+      },
+      {
+        "index": 30,
+        "type": "code",
+        "sha256": "3c6e2649a51eb1b3d41ddd00b3b46ea41f2f4b95644cde01c1def05c34f357ed"
+      },
+      {
+        "index": 31,
+        "type": "code",
+        "sha256": "217256a22e11e1050a658ff0c11fb69726fe8dff9e986ad204255b86cd0d8bd9"
+      },
+      {
+        "index": 32,
+        "type": "markdown",
+        "sha256": "59b75f330301f77e4e1e23d61254f46cc08ff2b03a00654617655b8e85c3f2eb"
+      },
+      {
+        "index": 33,
+        "type": "markdown",
+        "sha256": "53bb0df72a2506ffc3da473789c9c87c66c5154db9e8f34e99aabe6d42378842"
+      },
+      {
+        "index": 34,
+        "type": "code",
+        "sha256": "92098dac225073adcdb18256bc59ae2fe2fcbb734f7dd3c858ee7747f7dca362"
+      },
+      {
+        "index": 35,
+        "type": "code",
+        "sha256": "4985c72ea1165a24b6f21f88580527d7b032c5f62674c3e76c0cfe52e7e20933"
+      },
+      {
+        "index": 36,
+        "type": "code",
+        "sha256": "90a3412bbd51374ba75c3fd36b01a3fb4b99df62e8468f363ef7415e185f2472"
+      },
+      {
+        "index": 37,
+        "type": "code",
+        "sha256": "67233f52a92934a58e522eacc1920850518a38ec0bfa6a9159fb1404d5029b18"
+      },
+      {
+        "index": 38,
+        "type": "code",
+        "sha256": "ae36a384859e215a75c967b173e87376f0393ab394e8c1112cf7290d1a726b36"
+      },
+      {
+        "index": 39,
+        "type": "code",
+        "sha256": "65e137b077d72d76cba9d676710a84514e531f41491eb3a4d614aee49b831b46"
+      },
+      {
+        "index": 40,
+        "type": "markdown",
+        "sha256": "5f8d8f59ed73b2f0447a63445514dd8aac95f0bda0504f3e43572757f5ebac70"
+      },
+      {
+        "index": 41,
+        "type": "markdown",
+        "sha256": "2eac578da51e68d9ad4e2b63856c496b1308f1532bcdbfface6e08de6446d07b"
+      }
+    ]
+  },
+  "selected_cells": [
+    14,
+    15,
+    20,
+    21
+  ],
+  "code_cells": [
+    14,
+    15,
+    20,
+    21
+  ],
+  "excluded_code_cells": {
+    "1": "Unpinned pip install; locked local profile used instead",
+    "2": "Prints qbraid version",
+    "4": "Requires AWS/qBraid provider authentication",
+    "5": "Lists remote devices",
+    "7": "Selects remote AWS SV1 device",
+    "8": "Reads remote SV1 target spec",
+    "17": "Runs Cirq circuit on remote AWS SV1",
+    "23": "Runs Qiskit circuit on remote AWS SV1",
+    "25": "Selects remote Rigetti QPU",
+    "26": "Reads Rigetti metadata",
+    "28": "Submits paid job to Rigetti QPU",
+    "29": "Polls Rigetti job",
+    "30": "Prints Rigetti result",
+    "31": "Prints Rigetti counts",
+    "34": "Selects remote IQM QPU",
+    "35": "Reads IQM metadata",
+    "36": "Submits paid job to IQM QPU",
+    "37": "Polls IQM job",
+    "38": "Prints IQM result",
+    "39": "Prints IQM counts"
+  },
+  "preamble": null,
+  "witness": {
+    "path": "witnesses/qb024.py",
+    "sha256": "d6a57cde5b271ede7675d2daf3bdc405a93d3aef75c69a403a43be8d768bf67c",
+    "hash_encoding": "UTF-8 with LF; authored witness only"
+  },
+  "required_images": [],
+  "required_text": {},
+  "acceptance_field": "accepted",
+  "output_artifacts": []
+}

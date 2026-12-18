@@ -1,9 +1,11 @@
+#include "QuantumStabilizer.h"
 // GPL-2.0-or-later; see COPYING. One request per process, UTF-8 stdin/stdout.
 #include <libqalculate/Calculator.h>
 #include <libqalculate/MathStructure.h>
 #include <libqalculate/Function.h>
 #include <libqalculate/Variable.h>
 #include <libqalculate/Unit.h>
+#include <libqalculate/Prefix.h>
 #include <libqalculate/QuantumIndexed.h>
 #include <libqalculate/QuantumNotation.h>
 #include <libqalculate/QuantumTeX.h>
@@ -17,6 +19,7 @@
 #include <fcntl.h>
 #endif
 #include <iostream>
+#include <algorithm>
 #include <cmath>
 #include <iomanip>
 #include <vector>
@@ -30,17 +33,102 @@ static void jsonString(const std::string &s) {
  }
  std::cout << '"';
 }
-static std::string copyText(const MathStructure &,const PrintOptions &);
-static std::string copyCollection(const MathStructure &value,const PrintOptions &po,unsigned depth) {
- if(!value.isVector())return copyText(value,po);
+static std::string copyText(const MathStructure &,const PrintOptions &,bool quantumMode=false,bool explicitEntries=false);
+static std::string copyCollection(const MathStructure &value,const PrintOptions &po,unsigned depth,bool quantumMode) {
+ if(!value.isVector())return copyText(value,po,quantumMode);
  std::string text="vector(";
- for(size_t k=0;k<value.size();++k) {if(k)text+=",";text+=depth>1 ? copyCollection(value[k],po,depth-1) : copyText(value[k],po);}
+ for(size_t k=0;k<value.size();++k) {if(k)text+=",";text+=depth>1 ? copyCollection(value[k],po,depth-1,quantumMode) : copyText(value[k],po,quantumMode);}
  return text+")";
 }
-static std::string copyText(const MathStructure &result, const PrintOptions &po) {
+// When formatting changes 2^(-m) into (1/2)^m, juxtaposition such as
+// i(1/2)^m can re-enter as (i/2)^m. Keep powers separate from other factors.
+static bool needsProductSign(const MathStructure &value) {
+ for(size_t k=0;k<value.size();++k) {
+  const MathStructure &factor=value[k];
+  if(value.isMultiplication() && factor.isPower())return true;
+  if(needsProductSign(factor))return true;
+ }
+ return false;
+}
+static std::string copyScalar(MathStructure value,PrintOptions po) {
+ if(needsProductSign(value))po.short_multiplication=false;
+ value.format(po);return value.print(po);
+}
+// A complete basis has a short, dimension-preserving representation even
+// when writing out every zero would exceed the input limit on re-entry.
+static bool completeComputationalBasis(const MathStructure &states) {
+ if(!states.isVector() || !states.size() || states.isApproximate())return false;
+ const size_t dimension=states.size();
+ std::vector<bool> seen(dimension,false);
+ for(size_t k=0;k<dimension;++k) {
+  const MathStructure &ket=states[k];
+  if(!ket.isMatrix() || ket.rows()!=dimension || ket.columns()!=1)return false;
+  size_t label=dimension;
+  for(size_t r=0;r<dimension;++r) {
+   const MathStructure &cell=*ket.getElement(r+1,1);
+   if(cell.isZero())continue;
+   if(label!=dimension || !cell.isOne())return false;
+   label=r;
+  }
+  if(label==dimension || seen[label])return false;
+  seen[label]=true;
+ }
+ return true;
+}
+// Large binary encoding graphs exceed the editable expression budget when
+// expanded. Recognize the exact pairs before writing their finite set image.
+static std::string copyBinaryEncodingGraph(const MathStructure &entries) {
+ if(!entries.isVector() || entries.size()<=64 || entries.size()>1024 || entries.isApproximate())return "";
+ int width=0;
+ for(size_t i=0;i<entries.size();++i) {
+  const MathStructure &entry=entries[i];
+  if(!entry.isFunction() || entry.function()->referenceName()!="qtuple" || entry.size()!=1 ||
+     !entry[0].isVector() || entry[0].size()!=2)return "";
+  const MathStructure &index=entry[0][0], &label=entry[0][1];
+  if(!index.isNumber() || index.number()!=int(i) || !label.isFunction() ||
+     label.function()->referenceName()!="qbitlabel" || label.size()!=2 ||
+     !label[0].isNumber() || label[0].number()!=int(i) || !label[1].isNumber())return "";
+  const Number &bits=label[1].number();
+  if(!bits.isInteger() || bits<1 || bits>1024)return "";
+  if(i==0)width=bits.intValue();
+  if(bits!=width || (width<10 && i>=(size_t(1)<<width)))return "";
+ }
+ return "qsetimage(qtuple(vector(j,qbitlabel(j,"+std::to_string(width)+"))),qindexrange(0,"+std::to_string(entries.size()-1)+"),j)";
+}
+static unsigned largeBinaryAlphabetWidth(const MathStructure &entries) {
+ if(!entries.isVector() || entries.size()<=64 || entries.size()>1024 || entries.isApproximate())return 0;
+ unsigned width=0;
+ while((size_t(1)<<width)<entries.size())++width;
+ if((size_t(1)<<width)!=entries.size())return 0;
+ for(size_t i=0;i<entries.size();++i) {
+  const MathStructure &word=entries[i];
+  if(!word.isFunction() || word.function()->referenceName()!="qbitlabel" || word.size()!=2 ||
+     !word[0].isNumber() || word[0].number()!=int(i) || !word[1].isNumber() || word[1].number()!=int(width))return 0;
+ }
+ return width;
+}
+static bool containsDeferredQuantum(const MathStructure &value,bool orderedOnly=false) {
+ if(value.isFunction()) {
+  const std::string &name=value.function()->referenceName();
+  if(orderedOnly ? (name=="qnamedket" || name=="qdag" || name=="qtensor" || name=="qadjacent")
+                 : name.compare(0,1,"q")==0)return true;
+ }
+ for(size_t k=0;k<value.size();++k)if(containsDeferredQuantum(value[k],orderedOnly))return true;
+ return false;
+}
+static std::string copyText(const MathStructure &result, const PrintOptions &po,bool quantumMode,bool explicitEntries) {
+ // Identify physical units and prefixes separately from quantum variables.
+ if(quantumMode && result.isUnit()) {
+  const std::string prefix=result.prefix() ? result.prefix()->referenceName() : "";
+  return "qphysicalunit(\""+result.unit()->referenceName()+"\",\""+prefix+"\")";
+ }
  // Explicit dimensions preserve singleton matrices; commas cannot be mistaken
  // for implicit multiplication by the quantum parser.
  bool scalarMatrix=result.isMatrix();
+ if(quantumMode && scalarMatrix) {
+  std::string compact=quantumPauliTensorNotation(result);
+  if(!compact.empty())return compact;
+ }
  if(scalarMatrix)for(size_t r=1;r<=result.rows();++r)for(size_t c=1;c<=result.columns();++c)
   if(result.getElement(r,c)->isVector())scalarMatrix=false;
  // A vector of equal-sized matrices also satisfies isMatrix(). Keep these
@@ -51,19 +139,110 @@ static std::string copyText(const MathStructure &result, const PrintOptions &po)
   // copy/re-entry even when no typed binary label occurs in the expression.
   if(result.isFunction()) {
    const std::string name=result.function()->referenceName();
+   if(quantumMode && name=="qset" && result.size()==1) {
+    if(completeComputationalBasis(result[0]))return "basisset("+std::to_string(result[0].size())+")";
+    unsigned width=largeBinaryAlphabetWidth(result[0]);
+    if(width)return "qbitstrings("+std::to_string(width)+")";
+    std::string graph=copyBinaryEncodingGraph(result[0]);
+    if(!graph.empty())return graph;
+   }
+   // A deferred exponent can contain an already parsed scalar product.
+   // Explicit multiplication preserves its factors on the first re-entry.
+   if(name=="qpower" && result.size()==2 && result[1].isMultiplication() && result[1].size()>=2) {
+    std::vector<std::string> factors;bool scalar=true;
+    for(size_t k=0;k<result[1].size();++k) {
+     scalar=scalar && result[1][k].representsScalar();
+     factors.push_back(copyText(result[1][k],po,quantumMode));
+    }
+    // Equal-status scalar variables can have different internal orders
+    // in fresh worker processes. Preserve a reproducible clipboard spelling.
+    if(scalar)std::sort(factors.begin(),factors.end());
+    std::string exponent;
+    for(size_t k=1;k<factors.size();++k)exponent+="qmul(";
+    exponent+=factors[0];
+    for(size_t k=1;k<factors.size();++k)exponent+=","+factors[k]+")";
+    return "qpower("+copyText(result[0],po,quantumMode)+","+exponent+")";
+   }
+   if(quantumMode && name=="qbigorder" && result.size()==1 && result[0].isMultiplication() && result[0].size()>1) {
+    std::vector<std::string> factors;
+    for(size_t k=0;k<result[0].size();++k)factors.push_back(copyText(result[0][k],po,true));
+    std::sort(factors.begin(),factors.end());
+    std::string product=factors[0];
+    for(size_t k=1;k<factors.size();++k)product="qmul("+product+","+factors[k]+")";
+    return "qbigorder("+product+")";
+   }
    if((name=="qpovm" || name=="qinstrument") && result.size()==2)
-    return name+"("+copyCollection(result[0],po,1)+","+copyCollection(result[1],po,name=="qinstrument" ? 2 : 1)+")";
+    return name+"("+copyCollection(result[0],po,1,quantumMode)+","+copyCollection(result[1],po,name=="qinstrument" ? 2 : 1,quantumMode)+")";
    if(name=="qensemble" && result.size()==3)
-    return name+"("+copyCollection(result[0],po,1)+","+copyCollection(result[1],po,1)+","+copyCollection(result[2],po,1)+")";
-   std::string text=name+"(";
-   for(size_t k=0;k<result.size();++k) {if(k)text+=",";text+=copyText(result[k],po);}
+    return name+"("+copyCollection(result[0],po,1,quantumMode)+","+copyCollection(result[1],po,1,quantumMode)+","+copyCollection(result[2],po,1,quantumMode)+")";
+   // Quantum input resolves the public matrix constructor to qmatrix on re-entry.
+   std::string text=(name=="qmatrix" ? "matrix" : quantumMode && name=="exp" ? "qexp" : name)+"(";
+   for(size_t k=0;k<result.size();++k) {
+    if(k)text+=",";
+    // Six dense basis columns in a five-bit compute/swap/uncompute trace
+    // exceed the parser's matrix-entry budget. Preserve their exact labels.
+    const MathStructure &operand=result[k];
+    if(quantumMode && name=="qptraceregisters" && k==2 && result[1].isSymbolic() && operand.size()==1 &&
+       (operand.isVector() || (operand.isFunction() && operand.function()->referenceName()=="vector"))) {
+     // The printer sorts scalar products and combines repeated factors. Keep
+     // the original index spelling if it still denotes the saved operand.
+     const std::string word=result[1].symbol();
+     if(word.size()>=2 && word.size()<=32 && word.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ")==std::string::npos) {
+      EvaluationOptions exact;exact.approximation=APPROXIMATION_EXACT;
+      MathStructure original=CALCULATOR->calculate("quantum:vector("+word+")",exact);
+      if(original.isVector() && original.size()==1 && original[0].equals(operand[0])) {
+       text+="vector("+word+")";continue;
+      }
+     }
+    }
+    if(quantumMode && name=="qstateaction" && operand.isMatrix() &&
+       operand.columns()==1 && operand.rows()>=1024 && !operand.isApproximate()) {
+     size_t label=0;
+     bool basis=true;
+     for(size_t r=1;r<=operand.rows();++r) {
+      const MathStructure &entry=*operand.getElement(r,1);
+      if(entry.isZero())continue;
+      if(label || !entry.isOne()) {basis=false;break;}
+      label=r;
+     }
+     if(basis && label) {
+      text+="qbasis("+std::to_string(label-1)+","+std::to_string(operand.rows())+")";continue;
+     }
+    }
+    // A matrix nested in an unevaluated operator must keep its explicit
+    // entry vector when the enclosing expression is parsed again.
+    const bool matrixOperand=result[k].isMatrix() &&
+        (name=="qmul" || name=="qexpect" || name=="qadjacent" || name=="qsub" || name=="qpower" || name=="qtensorpow");
+    const bool entries=explicitEntries || (quantumMode && (matrixOperand ||
+        (name=="qadjacent" && result[k].isMultiplication()))) || name=="qtensor" || name=="qmember" ||
+        ((name=="qmatrix" || name=="matrix") && k==2);
+    // Canonical quantum operators can also be pasted into the plain input mode.
+    const bool quantumMatrix=matrixOperand && (name=="qtensorpow" || name=="qsub");
+    text+=copyText(result[k],po,quantumMode || quantumMatrix,entries || quantumMatrix);
+   }
    return text+")";
   }
   if(result.isVector()) {
    std::string text="vector(";
-   for(size_t k=0;k<result.size();++k) {if(k)text+=",";text+=copyText(result[k],po);}
+   for(size_t k=0;k<result.size();++k) {if(k)text+=",";text+=copyText(result[k],po,quantumMode,explicitEntries);}
    return text+")";
   }
+  if(result.isLogicalAnd() || result.isLogicalOr()) {
+   // Word operators also re-enter in Quantum mode, where || delimits a norm.
+   const char *separator=result.isLogicalAnd() ? " and " : " or ";
+   std::vector<std::string> terms;
+   for(size_t k=0;k<result.size();++k)terms.push_back(copyText(result[k],po,quantumMode));
+   // Simplification may reorder these commutative terms between worker processes.
+   std::sort(terms.begin(),terms.end());
+   std::string text="(";
+   for(size_t k=0;k<terms.size();++k) {
+    if(k)text+=separator;
+    text+=terms[k];
+   }
+   return text+")";
+  }
+  if(quantumMode && result.type()==STRUCT_LOGICAL_NOT && result.size()==1)
+   return "!("+copyText(result[0],po,true)+")";
   if(result.isComparison() && result.size()==2) {
    const char *comparison="==";
    switch(result.comparisonType()) {
@@ -74,27 +253,101 @@ static std::string copyText(const MathStructure &result, const PrintOptions &po)
     case COMPARISON_NOT_EQUALS:comparison="!=";break;
     case COMPARISON_EQUALS:break;
    }
-   return "("+copyText(result[0],po)+")"+comparison+"("+copyText(result[1],po)+")";
+   return "("+copyText(result[0],po,quantumMode)+")"+comparison+"("+copyText(result[1],po,quantumMode)+")";
+  }
+  // These unevaluated scalar functions can participate in sums before
+  // their data are supplied. Preserve their arithmetic tree on text re-entry.
+  if(quantumMode && (result.isAddition() || result.isMultiplication() || result.isPower()) &&
+     (result.containsFunction(CALCULATOR->getFunction("qwalkdelta")) ||
+      result.containsFunction(CALCULATOR->getFunction("qpairtotal")) ||
+      result.containsFunction(CALCULATOR->getFunction("qprobabilitycall")) ||
+      result.containsFunction(CALCULATOR->getFunction("qasin")) ||
+      result.containsFunction(CALCULATOR->getFunction("qacos")) ||
+      result.containsFunction(CALCULATOR->getFunction("qatan")) ||
+      result.containsFunction(CALCULATOR->getFunction("qmeanat")) ||
+      result.containsFunction(CALCULATOR->getFunction("qresidue")))) {
+   explicitEntries=true;
+   if(result.isAddition() && result.size()>1) {
+    std::vector<std::string> terms;
+    for(size_t k=0;k<result.size();++k)terms.push_back(copyText(result[k],po,true,true));
+    std::sort(terms.begin(),terms.end());
+    std::string sum=terms[0];
+    for(size_t k=1;k<terms.size();++k)sum="qadd("+sum+","+terms[k]+")";
+    return sum;
+   }
+  }
+  if(quantumMode && result.isPower() && result.size()==2 &&
+     (explicitEntries || result[0].containsFunction(CALCULATOR->getFunction("qstatecall")) ||
+      result.containsFunction(CALCULATOR->getFunction("qadjacent"))))
+   return "qpower("+copyText(result[0],po,true,true)+","+copyText(result[1],po,true,true)+")";
+  if(quantumMode && (result.isAddition() || result.isMultiplication()) && result.size()>1 &&
+     (explicitEntries || result.containsType(STRUCT_VECTOR) || containsDeferredQuantum(result,true))) {
+   const std::string op=result.isAddition() ? "qadd(" : "qmul(";
+   std::string text=copyText(result[0],po,true,true);
+   for(size_t k=1;k<result.size();++k)text=op+text+","+copyText(result[k],po,true,true)+")";
+   return text;
   }
   // Arithmetic can enclose unevaluated matrix-valued states. Formatting the
   // whole expression would lose explicit comma-separated matrix dimensions.
-  if((result.isAddition() || result.isMultiplication() || result.isPower()) && result.containsType(STRUCT_VECTOR)) {
+  if((result.isAddition() || result.isMultiplication() || result.isPower()) &&
+     (result.containsType(STRUCT_VECTOR) || (quantumMode && result.containsType(STRUCT_UNIT)))) {
    std::string text="(";
    const char *separator=result.isAddition() ? ")+ (" : result.isMultiplication() ? ")*(" : ")^(";
-   for(size_t k=0;k<result.size();++k) {if(k)text+=separator;text+=copyText(result[k],po);}
+   std::vector<std::string> terms;
+   bool scalarProduct=quantumMode && result.isMultiplication();
+   for(size_t k=0;k<result.size();++k) {
+    terms.push_back(copyText(result[k],po,quantumMode));
+    scalarProduct=scalarProduct && result[k].representsScalar();
+   }
+   if(scalarProduct)std::sort(terms.begin(),terms.end());
+   for(size_t k=0;k<terms.size();++k) {if(k)text+=separator;text+=terms[k];}
    return text+")";
   }
-  MathStructure display=result;display.format(po);return display.print(po);
+  return copyScalar(result,po);
  }
  if(result.rows()==1 && result.columns()==1)
-  return "qmul(("+copyText(*result.getElement(1,1),po)+"),qbasis(0,1))";
- std::string text="matrix("+std::to_string(result.rows())+","+std::to_string(result.columns())+",[";
+  return "qmul(("+copyText(*result.getElement(1,1),po,quantumMode)+"),qbasis(0,1))";
+ bool useVector=explicitEntries;
+ if(quantumMode && !useVector)useVector=containsDeferredQuantum(result);
+ std::string text="matrix("+std::to_string(result.rows())+","+std::to_string(result.columns())+(useVector ? ",vector(" : ",[");
  for(size_t r=1;r<=result.rows();++r)for(size_t c=1;c<=result.columns();++c) {
   if(r!=1 || c!=1)text+=",";
-  MathStructure cell=*result.getElement(r,c);cell.format(po);
-  text+=cell.print(po);
+  const MathStructure &cell=*result.getElement(r,c);
+  text+=quantumMode && (useVector || cell.containsType(STRUCT_UNIT)) ? copyText(cell,po,quantumMode,useVector) : copyScalar(cell,po);
  }
- return text+"])";
+ return text+(useVector ? "))" : "])");
+}
+// Keep ordered lists of states distinct from both sets and matrices.
+static bool displayQuantumCollection(const MathStructure &value,const PrintOptions &po,std::string &shown) {
+ bool set=value.isFunction() && value.function()->referenceName()=="qset" && value.size()==1;
+ const MathStructure &entries=set ? value[0] : value;
+ if(set) {
+  unsigned width=largeBinaryAlphabetWidth(entries);
+  if(width) {
+   shown="\\{"+std::string(width,'0')+", "+std::string(width-1,'0')+"1, …, "+std::string(width,'1')+"\\}";
+   return true;
+  }
+ }
+ if(!entries.isVector() || entries.size()==0)return false;
+ bool hasState=false;
+ std::string text=set ? "\\{" : "vector(";
+ for(size_t k=0;k<entries.size();++k) {
+  const MathStructure &member=entries[k];
+  bool basis=member.containsFunction(CALCULATOR->getFunction("qbasis"));
+  bool state=basis || (member.isMatrix() && (set || member.columns()==1)) || (member.isFunction() && member.function()->referenceName()=="qketstate");
+  if(!set && !state)return false;
+  hasState=hasState || state;
+  if(k)text+=", ";
+  if(basis || (member.isMatrix() && member.rows()==1))text+=copyText(member,po);
+  else {MathStructure display=member;display.format(po);text+=QuantumDisplay::print(display,po);}
+ }
+ if(hasState)shown=text+(set ? "\\}" : ")");
+ return hasState;
+}
+// Decimal matching needs the numeric components before formatting splits a
+// complex number into a display sum or rewrites a negative precision flag.
+static bool decimalMatch(const MathStructure &value) {
+ return value.isFunction() && value.function()->referenceName()=="qdecimalmatch";
 }
 static bool messages(Calculator &calculator) {
  bool failed=false;
@@ -242,33 +495,89 @@ int main(int argc,char **argv) {
  eo.approximation=approximate ? APPROXIMATION_APPROXIMATE : APPROXIMATION_EXACT;
  std::vector<std::string> independentLines;
  size_t quantumStart=quantumPrefixLength(input);
- if(quantumStart && input.find("\\begin")!=std::string::npos)try {
+ if(quantumStart && (input.find("\\begin")!=std::string::npos ||
+    (input.find("\\rangle")!=std::string::npos && input.find("\\text{and}")!=std::string::npos)))try {
   quantumTeX(input.substr(quantumStart),&independentLines);
  } catch(const std::exception &error) {std::cerr << error.what() << '\n';return 2;}
+ // A whole alignment of wide Pauli words can be evaluated in the exact
+ // binary symplectic representation. Other uses still receive dense matrices.
+ std::vector<std::string> pauliLines;
+ if(json && !approximate && independentLines.size()>1 && input.find("context(")==std::string::npos && input.find("scalars:")==std::string::npos) {
+  std::string packed="quantum:vector(";
+  for(const auto &line:independentLines) {
+   std::string word,shown;
+   std::string literal;
+   for(unsigned char c:line)if(!std::isspace(c))literal+=c;
+   if(literal.size()>1 && literal.front()=='(' && literal.back()==')')literal=literal.substr(1,literal.size()-2);
+   size_t pos=0;
+   while(pos<literal.size()) {
+    char gate=literal[pos];
+    if(literal.compare(pos,19,"qimplicitidentity()")==0) {gate='I';pos+=19;}
+    else if(gate=='I' || gate=='X' || gate=='Y' || gate=='Z')++pos;
+    else {word.clear();break;}
+    word+=gate;
+    if(!shown.empty())shown+="@";
+    shown+=gate;
+    if(pos==literal.size())break;
+    if(literal[pos++]!='@' || pos==literal.size()) {word.clear();break;}
+   }
+   if(word.size()<6 || word.size()>9) {pauliLines.clear();break;}
+   if(!pauliLines.empty())packed+=",";
+   packed+="compact_pauli(\""+word+"\")";
+   pauliLines.push_back("("+shown+")");
+  }
+  if(!pauliLines.empty())input=packed+")";
+ }
  MathStructure result=calculator.calculate(input,eo);
  bool failed=false;
  while(calculator.message()) {
   if(calculator.message()->type()==MESSAGE_ERROR) failed=true;
   std::cerr << calculator.message()->message() << '\n'; calculator.nextMessage();
  }
- if(failed || result.isUndefined()) return 2;
+ if(failed)return 2;
+ if(result.isUndefined()) {std::cerr << "The expression is undefined for the supplied values.\n";return 2;}
  bool multipleLines=independentLines.size()>1;
  if(multipleLines && (!result.isVector() || result.size()!=independentLines.size())) {
   std::cerr << "The calculation did not preserve the independent expressions.";return 2;
  }
  PrintOptions po; po.use_unicode_signs=true;
+ // Exact set elements and chained equalities must retain rational operands
+ // when their decimal expansions would require rounding.
+ if(result.isFunction() && !result.isApproximate() && (result.function()->referenceName()=="qset" ||
+    result.function()->referenceName()=="qequalchain")) {
+  po.number_fraction_format=FRACTION_FRACTIONAL;po.restrict_fraction_length=false;
+ }
  if(approximate) po.interval_display=INTERVAL_DISPLAY_SIGNIFICANT_DIGITS;
- MathStructure display=result; display.format(po);
+ // Wide Pauli tables have compact exact forms. Formatting each dense zero
+ // before replacing the text can exhaust the interactive calculation deadline.
+ if(pauliLines.empty() && json && multipleLines)for(size_t i=0;i<result.size();++i) {
+  if(!result[i].isMatrix()) {pauliLines.clear();break;}
+  std::string word=quantumPauliTensorNotation(result[i]);
+  if(word.empty()) {pauliLines.clear();break;}
+  pauliLines.push_back(word);
+ }
+ MathStructure display;
+ if(pauliLines.empty()) {display=result;display.format(po);}
  if(!json) std::cout << display.print(po) << std::endl;
  else {
   size_t rows=!multipleLines && result.isMatrix() ? result.rows() : 0, cols=!multipleLines && result.isMatrix() ? result.columns() : 0;
-  std::cout << "{\"text\":"; jsonString(display.print(po));
+  std::string plain=pauliLines.empty() ? display.print(po) : "";
   std::string shown;
   if(multipleLines)for(size_t i=0;i<result.size();++i) {
-   MathStructure line=result[i];line.format(po);
    if(i)shown+="\n\n";
-   shown+=std::to_string(i+1)+".  "+QuantumDisplay::print(line,po);
-  } else shown=QuantumDisplay::print(display,po);
+   if(!pauliLines.empty()) {shown+=std::to_string(i+1)+".  "+pauliLines[i];continue;}
+   MathStructure line=result[i];if(!decimalMatch(line))line.format(po);
+   std::string lineDisplay=QuantumDisplay::print(line,po);
+   if(lineDisplay.size()>32768 && !result[i].isApproximate()) {
+    PrintOptions exact=po;exact.number_fraction_format=FRACTION_FRACTIONAL;exact.restrict_fraction_length=false;
+    std::string compact=copyText(result[i],exact,true);
+    if(compact.size()<32768)lineDisplay=compact;
+   }
+   shown+=std::to_string(i+1)+".  "+lineDisplay;
+  } else if(displayQuantumCollection(result,po,shown))rows=cols=0;
+  else shown=QuantumDisplay::print(decimalMatch(result) ? result : display,po);
+  if(!pauliLines.empty() || (multipleLines && plain.size()>32768 && shown.size()<32768))plain=shown;
+  std::cout << "{\"text\":"; jsonString(plain);
   std::cout << ",\"display_text\":"; jsonString(shown);
   // Clipboard serialization must preserve rational values even when their
   // display is a rounded decimal. Decimal-exact mode still limits long
@@ -279,9 +588,9 @@ int main(int argc,char **argv) {
   std::string copied;
   if(multipleLines) {
    copied="\\begin{gathered}";
-   for(size_t i=0;i<result.size();++i) {if(i)copied+="\\\\";copied+=copyText(result[i],copyOptions);}
+   for(size_t i=0;i<result.size();++i) {if(i)copied+="\\\\";copied+=pauliLines.empty() ? copyText(result[i],copyOptions,true) : pauliLines[i];}
    copied+="\\end{gathered}";
-  } else copied=copyText(result,copyOptions);
+  } else copied=copyText(result,copyOptions,quantumStart!=0);
   std::cout << ",\"copy_text\":"; jsonString(copied);
   std::cout << ",\"approximate\":" << (result.isApproximate() ? "true" : "false") << ",\"rows\":" << rows << ",\"columns\":" << cols << ",\"cells\":[";
   if(rows*cols<=128) for(size_t r=0;r<rows;++r) {

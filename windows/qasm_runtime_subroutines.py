@@ -10,7 +10,7 @@ import openqasm3.ast as ast
 from pyqasm.maps.expressions import CONSTANTS_MAP
 from pyqasm.expressions import Qasm3ExprEvaluator
 from pyqasm.exceptions import ValidationError
-from qasm_source_diagnostics import error_at
+from qasm_source_diagnostics import error_at, copy_span
 from qasm_runtime_wires import WireReferenceCheck, QuantumSelectorTypeCheck, SourceQuantumSelection, SourceQuantumRegisterView
 from qasm_runtime_arrays import SourceArrayView, ArrayReferenceCheck, ArrayCopyStatement, split_reference, array_selector_groups
 from qasm_runtime_bit_aliases import BitAliases, SourceBitAlias
@@ -29,6 +29,11 @@ def lower_runtime_subroutines(program):
         elif isinstance(value, (list, tuple)):
             for item in value:
                 yield from walk(item)
+
+    def stamp(node, origin):
+        if getattr(node, 'span', None) is None and origin is not None:
+            copy_span(node, origin)
+        return node
 
     functions = {}; visibility = {}; activations = []
     constants = {}; constant_cache = {}
@@ -200,23 +205,23 @@ def lower_runtime_subroutines(program):
         actual=copy.deepcopy(actual)
         prefix=[]
         if isinstance(actual,SourceQuantumRegisterView):
-            prefix.append(ArrayReferenceCheck(views=[copy.deepcopy(actual.view)],shapes=[[1]]))
-            actual=SourceQuantumSelection(register=copy.deepcopy(actual.register),index=SourceArrayView(name=actual.view.name,element_type=actual.view.element_type,parent=copy.deepcopy(actual.view),axes=[ast.IntegerLiteral(0)],writable=False))
+            prefix.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(actual.view)],shapes=[[1]]),actual))
+            actual=stamp(SourceQuantumSelection(register=copy.deepcopy(actual.register),index=SourceArrayView(name=actual.view.name,element_type=actual.view.element_type,parent=copy.deepcopy(actual.view),axes=[ast.IntegerLiteral(0)],writable=False)),actual)
         check=WireReferenceCheck(targets=[copy.deepcopy(actual)]);check.span=getattr(actual,'span',None)
         effects=prefix+[check]
         if isinstance(actual,SourceQuantumSelection):
             slot=ast.Identifier(fresh());runtime.add(slot.name)
-            effects.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=slot,init_expression=copy.deepcopy(actual.index)))
+            effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=slot,init_expression=copy.deepcopy(actual.index)),actual))
             actual.index=copy.deepcopy(slot)
             return effects,actual
         if isinstance(actual,ast.IndexExpression) and isinstance(actual.collection,ast.Identifier):
-            actual=ast.IndexedIdentifier(name=actual.collection,indices=[actual.index])
+            actual=stamp(ast.IndexedIdentifier(name=actual.collection,indices=[actual.index]),actual)
         if isinstance(actual,ast.IndexedIdentifier):
             if len(actual.indices)!=1 or len(actual.indices[0])!=1 or isinstance(actual.indices[0][0],(ast.RangeDefinition,ast.DiscreteSet)):
                 raise error_at(actual,'Scalar quantum arguments require one integer selector.')
             slot=ast.Identifier(fresh());runtime.add(slot.name)
-            effects.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=slot,
-                init_expression=copy.deepcopy(actual.indices[0][0])))
+            effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=slot,
+                init_expression=copy.deepcopy(actual.indices[0][0])),actual))
             actual.indices=[[copy.deepcopy(slot)]]
         elif not isinstance(actual,ast.Identifier):
             raise error_at(actual,'Scalar quantum arguments require a qubit reference.')
@@ -254,7 +259,7 @@ def lower_runtime_subroutines(program):
                 offset+=register_size(name)
             if root.name not in quantum_backings:
                 name=fresh();type_=ast.ArrayType(base_type=ast.UintType(size=ast.IntegerLiteral(32)),dimensions=[ast.IntegerLiteral(width)])
-                array_temporaries.append(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=ast.ArrayLiteral(values=[ast.IntegerLiteral(offset+i) for i in range(width)])))
+                array_temporaries.append(stamp(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=ast.ArrayLiteral(values=[ast.IntegerLiteral(offset+i) for i in range(width)])),actual))
                 quantum_backings[root.name]=name;array_backing_types[name]=type_;collection_arrays.add(name)
             name=quantum_backings[root.name];collection_scopes[-1][name]=array_backing_types[name];array_scopes[-1].add(name)
             selected=ast.Identifier(name)
@@ -278,10 +283,10 @@ def lower_runtime_subroutines(program):
                 axis=view.axes[-1];view.axes[-1]=ast.RangeDefinition(start=copy.deepcopy(axis),end=copy.deepcopy(axis),step=None)
             if view.rank!=1:raise error_at(actual,'Quantum aliases require a one-dimensional register selection.')
             first=SourceArrayView(name=view.name,element_type=view.element_type,parent=copy.deepcopy(view),axes=[ast.RangeDefinition(start=ast.IntegerLiteral(0),end=ast.IntegerLiteral(0),step=None)],writable=False)
-            effects.append(ArrayReferenceCheck(views=[first],shapes=[[]]))
+            effects.append(stamp(ArrayReferenceCheck(views=[first],shapes=[[]]),actual))
             return effects,SourceQuantumRegisterView(register=register,view=view,selections=[]),None
         width=quantum_width(formal.size,constant_bindings)
-        effects.append(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[[width]]))
+        effects.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[[width]]),actual))
         selections=[SourceQuantumSelection(register=copy.deepcopy(register),index=SourceArrayView(name=view.name,element_type=view.element_type,parent=copy.deepcopy(view),axes=[ast.IntegerLiteral(i)],writable=False)) for i in range(width)]
         return effects,SourceQuantumRegisterView(register=register,view=view,selections=selections),width
 
@@ -299,16 +304,16 @@ def lower_runtime_subroutines(program):
             if captured is None:raise error_at(part,'Dynamic quantum concatenation requires declared registers or captured views.')
             prefix,view,_=captured;effects.extend(prefix);views.append(view)
         name=fresh();type_=ast.ArrayType(base_type=ast.UintType(size=ast.IntegerLiteral(32)),dimensions=[ast.IntegerLiteral(25)])
-        array_temporaries.append(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None));array_backing_types[name]=type_;collection_arrays.add(name)
+        array_temporaries.append(stamp(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None),actual));array_backing_types[name]=type_;collection_arrays.add(name)
         total=ast.Identifier(fresh());runtime.add(total.name)
-        effects.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=total,init_expression=ast.IntegerLiteral(0)))
+        effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=total,init_expression=ast.IntegerLiteral(0)),actual))
         for view in views:
             start=ast.Identifier(fresh());runtime.add(start.name)
-            effects.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=start,init_expression=copy.deepcopy(total)))
-            effects.append(ast.ClassicalAssignment(lvalue=copy.deepcopy(total),op=ast.AssignmentOperator['+='],rvalue=ast.SizeOf(target=copy.deepcopy(view.view),index=ast.IntegerLiteral(0))))
+            effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=start,init_expression=copy.deepcopy(total)),actual))
+            effects.append(stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(total),op=ast.AssignmentOperator['+='],rvalue=ast.SizeOf(target=copy.deepcopy(view.view),index=ast.IntegerLiteral(0))),actual))
             destination=SourceArrayView(name=name,element_type=copy.deepcopy(type_.base_type),parent=None,axes=[ast.RangeDefinition(start=start,end=ast.BinaryExpression(op=ast.BinaryOperator['-'],lhs=copy.deepcopy(total),rhs=ast.IntegerLiteral(1)),step=None)])
-            effects.append(ArrayReferenceCheck(views=[copy.deepcopy(destination)],shapes=[[]]))
-            effects.append(ArrayCopyStatement(destination=destination,sources=[copy.deepcopy(view.view)]))
+            effects.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(destination)],shapes=[[]]),actual))
+            effects.append(stamp(ArrayCopyStatement(destination=destination,sources=[copy.deepcopy(view.view)]),actual))
         view=SourceArrayView(name=name,element_type=copy.deepcopy(type_.base_type),parent=None,axes=[ast.RangeDefinition(start=ast.IntegerLiteral(0),end=ast.BinaryExpression(op=ast.BinaryOperator['-'],lhs=copy.deepcopy(total),rhs=ast.IntegerLiteral(1)),step=None)],writable=False)
         register=[ast.Identifier(name) for name in register_declarations]
         left=ast.Identifier(fresh());right=ast.Identifier(fresh());runtime.update((left.name,right.name))
@@ -350,8 +355,9 @@ def lower_runtime_subroutines(program):
                 scalar=not isinstance(axis,ast.RangeDefinition)
                 for field,value in [('scalar',axis)] if scalar else [('start',axis.start),('step',axis.step),('end',axis.end)]:
                     if value is None:continue
+                    origin=value if getattr(value,'span',None) is not None else actual
                     prefix,value=expression_calls(value,active,depth);effects.extend(prefix)
-                    if quantum:effects.append(QuantumSelectorTypeCheck(index=copy.deepcopy(value)))
+                    if quantum:effects.append(stamp(QuantumSelectorTypeCheck(index=copy.deepcopy(value)),origin))
                     if scalar:axes[index]=value
                     else:setattr(axes[index],field,value)
                     # Validate before narrowing or evaluating a later selector's calls.
@@ -370,7 +376,7 @@ def lower_runtime_subroutines(program):
                         # Address-only validation of a scalar selection retains
                         # one singleton axis; it never reads the selected value.
                         probe.axes[-1]=ast.RangeDefinition(start=copy.deepcopy(probe.axes[-1]),end=copy.deepcopy(probe.axes[-1]),step=None)
-                    effects.append(ArrayReferenceCheck(views=[probe],shapes=[[]]))
+                    effects.append(stamp(ArrayReferenceCheck(views=[probe],shapes=[[]]),origin))
                     if nonnegative and field!='step':
                         # Check the original integer expression before adding a
                         # cast: implicit float-to-index conversion is forbidden.
@@ -378,19 +384,19 @@ def lower_runtime_subroutines(program):
                         converted=ast.Cast(type=ast.UintType(size=ast.IntegerLiteral(64)),argument=copy.deepcopy(value))
                         if scalar:unsigned.axes[index]=ast.RangeDefinition(start=converted,end=copy.deepcopy(converted),step=None)
                         else:setattr(unsigned.axes[index],field,converted)
-                        effects.append(ArrayReferenceCheck(views=[unsigned],shapes=[[]]))
+                        effects.append(stamp(ArrayReferenceCheck(views=[unsigned],shapes=[[]]),origin))
                     slot=ast.Identifier(fresh());runtime.add(slot.name)
                     if field=='step':
                         # A stride larger than any backing dimension selects at
                         # most one element. Clamp magnitude before signed storage
                         # so UINT64_MAX cannot silently reverse the direction.
-                        effects.append(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=None))
-                        def assign(expression):return ast.ClassicalAssignment(lvalue=copy.deepcopy(slot),op=ast.AssignmentOperator['='],rvalue=expression)
-                        below=ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['<'],lhs=ast.Cast(type=ast.IntType(),argument=copy.deepcopy(value)),rhs=ast.UnaryExpression(op=ast.UnaryOperator['-'],expression=ast.IntegerLiteral(4096))),
-                            if_block=[assign(ast.UnaryExpression(op=ast.UnaryOperator['-'],expression=ast.IntegerLiteral(4097)))],else_block=[assign(value)])
-                        effects.append(ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['>'],lhs=copy.deepcopy(value),rhs=ast.IntegerLiteral(4096)),
-                            if_block=[assign(ast.IntegerLiteral(4097))],else_block=[below]))
-                    else:effects.append(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=value))
+                        effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=None),origin))
+                        def assign(expression):return stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(slot),op=ast.AssignmentOperator['='],rvalue=expression),origin)
+                        below=stamp(ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['<'],lhs=ast.Cast(type=ast.IntType(),argument=copy.deepcopy(value)),rhs=ast.UnaryExpression(op=ast.UnaryOperator['-'],expression=ast.IntegerLiteral(4096))),
+                            if_block=[assign(ast.UnaryExpression(op=ast.UnaryOperator['-'],expression=ast.IntegerLiteral(4097)))],else_block=[assign(value)]),origin)
+                        effects.append(stamp(ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['>'],lhs=copy.deepcopy(value),rhs=ast.IntegerLiteral(4096)),
+                            if_block=[assign(ast.IntegerLiteral(4097))],else_block=[below]),origin))
+                    else:effects.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=value),origin))
                     if scalar:axes[index]=slot
                     else:setattr(axes[index],field,slot)
             view=child
@@ -420,7 +426,7 @@ def lower_runtime_subroutines(program):
         shape,values=flatten(value)
         if not 1<=len(shape)<=7:raise error_at(value,'Array literals require one to seven dimensions.')
         name=fresh();type_=ast.ArrayType(base_type=copy.deepcopy(element_type),dimensions=[ast.IntegerLiteral(size) for size in shape])
-        array_temporaries.append(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None));collection_arrays.add(name);array_backing_types[name]=type_
+        array_temporaries.append(stamp(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None),value));collection_arrays.add(name);array_backing_types[name]=type_
         effects=[]
         for offset,item in enumerate(values):
             prefix,item=expression_calls(item,active,depth);effects.extend(prefix)
@@ -433,7 +439,7 @@ def lower_runtime_subroutines(program):
     def array_copy(target,value,active,depth):
         effects,destination=capture_array_view(target,active,depth)
         if not destination.rank or not destination.writable:raise error_at(target,'Array copy needs a writable array destination.')
-        effects.append(ArrayReferenceCheck(views=[copy.deepcopy(destination)],shapes=[[]]))
+        effects.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(destination)],shapes=[[]]),target))
         operands=[]
         def flatten(node):
             if isinstance(node,ast.Concatenation):flatten(node.lhs);flatten(node.rhs)
@@ -454,12 +460,12 @@ def lower_runtime_subroutines(program):
                 # Copy only this selection into an equally shaped private backing;
                 # untouched/undefined cells outside the selection are never read.
                 name=fresh();type_=copy.deepcopy(array_backing_types[source.name])
-                array_temporaries.append(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None));collection_arrays.add(name)
+                array_temporaries.append(stamp(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None),target));collection_arrays.add(name)
                 captured=copy.deepcopy(source);current=captured
                 while current is not None:current.name=name;current.writable=True;current=current.parent
-                effects.append(ArrayCopyStatement(destination=captured,sources=[source]));source=copy.deepcopy(captured)
+                effects.append(stamp(ArrayCopyStatement(destination=captured,sources=[source]),target));source=copy.deepcopy(captured)
             source.writable=False;sources.append(source)
-        effects.append(ArrayCopyStatement(destination=destination,sources=sources))
+        effects.append(stamp(ArrayCopyStatement(destination=destination,sources=sources),target))
         return effects
 
     def array_binding(formal,actual,constant_bindings,active,depth,capture=True):
@@ -474,7 +480,7 @@ def lower_runtime_subroutines(program):
         writable=formal.access==ast.AccessControl.mutable
         if writable and not view.writable:raise error_at(actual,'Cannot regain mutable access from a readonly reference.')
         view.writable=writable
-        effects.append(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[shape]))
+        effects.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[shape]),actual))
         return effects,view,shape
 
     def empty_scalar_qubit_helper(definition):
@@ -573,7 +579,7 @@ def lower_runtime_subroutines(program):
                         declarations.append(check)
                         binding=copy.deepcopy(actual) if isinstance(actual,ast.Identifier) else ast.Identifier(fresh())
                         if not isinstance(actual,ast.Identifier):
-                            declarations.append(ast.AliasStatement(target=copy.deepcopy(binding),value=copy.deepcopy(actual)))
+                            declarations.append(stamp(ast.AliasStatement(target=copy.deepcopy(binding),value=copy.deepcopy(actual)),call))
                     quantum_actuals.append(copy.deepcopy(binding));quantum_widths.append(width);needs_quantum_preflight=True
                 else:
                     binding, identities = quantum_binding(formal, actual, width_bindings)
@@ -590,7 +596,7 @@ def lower_runtime_subroutines(program):
                 # Actual expressions stay in the caller environment; never bind
                 # an initializer to the newly introduced formal of the same name.
                 declared_type = rewrite(formal.type, constant_bindings, lexical=True)
-                declaration = ast.ClassicalDeclaration(type=declared_type, identifier=slot, init_expression=copy.deepcopy(actual))
+                declaration = stamp(ast.ClassicalDeclaration(type=declared_type, identifier=slot, init_expression=copy.deepcopy(actual)), call)
                 collection_scopes[-1][slot.name]=declared_type
                 declarations.append(bit_declaration(declaration) if isinstance(declared_type, ast.BitType) else declaration)
                 bindings[name] = slot
@@ -601,7 +607,7 @@ def lower_runtime_subroutines(program):
             if sum(quantum_widths)>25:raise error_at(call,'Quantum calls support at most 25 referenced qubits.')
             check=WireReferenceCheck(targets=quantum_actuals,widths=quantum_widths);check.span=call.span;declarations.append(check)
         if len(array_views)>64:raise error_at(call,'Calls support at most 64 array references.')
-        if array_views:declarations.append(ArrayReferenceCheck(views=copy.deepcopy(array_views),shapes=array_shapes))
+        if array_views:declarations.append(stamp(ArrayReferenceCheck(views=copy.deepcopy(array_views),shapes=array_shapes),call))
         result_slot = None; result_type = None; prefix = []
         if definition.return_type is not None:
             result_type = rewrite(definition.return_type, constant_bindings, lexical=True)
@@ -613,7 +619,7 @@ def lower_runtime_subroutines(program):
             storage_type = copy.deepcopy(result_type)
             if isinstance(storage_type, ast.BitType):
                 storage_type = ast.UintType(size=storage_type.size or ast.IntegerLiteral(1))
-            prefix.append(ast.ClassicalDeclaration(type=storage_type, identifier=result_slot, init_expression=None))
+            prefix.append(stamp(ast.ClassicalDeclaration(type=storage_type, identifier=result_slot, init_expression=None), call))
             runtime.add(result_slot.name)
         activations.append(visibility[call.name.name])
         try:
@@ -622,16 +628,16 @@ def lower_runtime_subroutines(program):
             activations.pop()
         if has_return:
             returned = ast.Identifier(fresh())
-            declarations.append(ast.ClassicalDeclaration(type=ast.BoolType(), identifier=returned, init_expression=ast.BooleanLiteral(False)))
-            body, _ = return_control(body, returned, result_slot=result_slot, result_type=result_type)
-        prefix.append(ast.CompoundStatement(statements=declarations + body))
+            declarations.append(stamp(ast.ClassicalDeclaration(type=ast.BoolType(), identifier=returned, init_expression=ast.BooleanLiteral(False)), call))
+            body, _ = return_control(body, returned, result_slot=result_slot, result_type=result_type, origin=call)
+        prefix.append(stamp(ast.CompoundStatement(statements=declarations + body), call))
         if result_slot is not None:
             # Also detect a missing return when the caller discards the value.
-            prefix.append(ast.ClassicalAssignment(lvalue=copy.deepcopy(result_slot), op=ast.AssignmentOperator['='], rvalue=copy.deepcopy(result_slot)))
+            prefix.append(stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(result_slot), op=ast.AssignmentOperator['='], rvalue=copy.deepcopy(result_slot)), call))
             return prefix, ast.Cast(type=result_type, argument=copy.deepcopy(result_slot))
         return prefix, None
 
-    def return_control(body, returned, level=0, result_slot=None, result_type=None):
+    def return_control(body, returned, level=0, result_slot=None, result_type=None, origin=None):
         """Exit an activation without introducing an extra budgeted loop.
 
         Keep each remaining tail together under its guard, so declarations in
@@ -639,49 +645,49 @@ def lower_runtime_subroutines(program):
         cleanup are subsequently handled by their existing lowering passes.
         """
         if level >= 32:
-            raise error_at(returned, 'Return control exceeds 32 levels of nesting.')
+            raise error_at(origin or (body[0] if body else returned), 'Return control exceeds 32 levels of nesting.')
         result = []
-        def child_control(items):
-            return return_control(items, returned, level + 1, result_slot, result_type)
+        def child_control(items, child_origin):
+            return return_control(items, returned, level + 1, result_slot, result_type, child_origin)
         for index, node in enumerate(body):
             if isinstance(node, ast.ReturnStatement):
                 if result_slot is not None:
                     expression = node.expression
                     if isinstance(expression, ast.QuantumMeasurement):
                         measured = ast.Identifier(fresh())
-                        bit_storage.append(ast.ClassicalDeclaration(type=copy.deepcopy(result_type) if isinstance(result_type, ast.BitType) else ast.BitType(), identifier=measured, init_expression=None))
-                        result.append(ast.QuantumMeasurementStatement(measure=expression, target=measured))
+                        bit_storage.append(stamp(ast.ClassicalDeclaration(type=copy.deepcopy(result_type) if isinstance(result_type, ast.BitType) else ast.BitType(), identifier=measured, init_expression=None), node))
+                        result.append(stamp(ast.QuantumMeasurementStatement(measure=expression, target=measured), node))
                         expression = measured
                     converted = ast.Cast(type=copy.deepcopy(result_type), argument=expression)
                     if isinstance(result_type, ast.BitType):
                         converted = ast.Cast(type=ast.UintType(size=copy.deepcopy(result_type.size)), argument=expression)
-                    result.append(ast.ClassicalAssignment(lvalue=copy.deepcopy(result_slot), op=ast.AssignmentOperator['='], rvalue=converted))
-                result.append(ast.ClassicalAssignment(lvalue=copy.deepcopy(returned), op=ast.AssignmentOperator['='], rvalue=ast.BooleanLiteral(True)))
+                    result.append(stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(result_slot), op=ast.AssignmentOperator['='], rvalue=converted), node))
+                result.append(stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(returned), op=ast.AssignmentOperator['='], rvalue=ast.BooleanLiteral(True)), node))
                 return result, True
             may_return = False
             if isinstance(node, ast.BranchingStatement):
-                node.if_block, left = child_control(node.if_block)
-                node.else_block, right = child_control(node.else_block)
+                node.if_block, left = child_control(node.if_block, node)
+                node.else_block, right = child_control(node.else_block, node)
                 may_return = left or right
             elif isinstance(node, ast.CompoundStatement):
-                node.statements, may_return = child_control(node.statements)
+                node.statements, may_return = child_control(node.statements, node)
             elif isinstance(node, ast.SwitchStatement):
                 for _, case in node.cases:
-                    case.statements, child = child_control(case.statements)
+                    case.statements, child = child_control(case.statements, case)
                     may_return |= child
                 if node.default is not None:
-                    node.default.statements, child = child_control(node.default.statements)
+                    node.default.statements, child = child_control(node.default.statements, node.default)
                     may_return |= child
             elif isinstance(node, (ast.ForInLoop, ast.WhileLoop)):
-                node.block, may_return = child_control(node.block)
+                node.block, may_return = child_control(node.block, node)
                 if may_return:
-                    node.block.append(ast.BranchingStatement(condition=copy.deepcopy(returned), if_block=[ast.BreakStatement()], else_block=[]))
+                    node.block.append(stamp(ast.BranchingStatement(condition=copy.deepcopy(returned), if_block=[stamp(ast.BreakStatement(), node)], else_block=[]), node))
             result.append(node)
             if may_return:
-                tail, _ = child_control(body[index + 1:])
+                tail, _ = child_control(body[index + 1:], node)
                 if tail:
                     condition = ast.UnaryExpression(op=ast.UnaryOperator['!'], expression=copy.deepcopy(returned))
-                    result.append(ast.BranchingStatement(condition=condition, if_block=tail, else_block=[]))
+                    result.append(stamp(ast.BranchingStatement(condition=condition, if_block=tail, else_block=[]), node))
                 return result, True
         return result, False
 
@@ -692,12 +698,12 @@ def lower_runtime_subroutines(program):
         bit_storage.append(bare)
         initial = declaration.init_expression
         if isinstance(initial, ast.QuantumMeasurement):
-            return ast.QuantumMeasurementStatement(measure=initial, target=declaration.identifier)
+            return stamp(ast.QuantumMeasurementStatement(measure=initial, target=declaration.identifier), declaration)
         if initial is None:
             target_type = copy.deepcopy(declaration.type)
             if target_type.size is None: target_type.size = ast.IntegerLiteral(1)
             initial = ast.Cast(type=target_type, argument=ast.IntegerLiteral(0))
-        return ast.ClassicalAssignment(lvalue=declaration.identifier, op=ast.AssignmentOperator['='], rvalue=initial)
+        return stamp(ast.ClassicalAssignment(lvalue=declaration.identifier, op=ast.AssignmentOperator['='], rvalue=initial), declaration)
 
     def runtime_call(call, active):
         if active:
@@ -721,16 +727,18 @@ def lower_runtime_subroutines(program):
                     return True
         return False
 
-    def capture_range_bounds(bounds,depth):
+    def capture_range_bounds(bounds,depth,origin=None):
         captured=copy.deepcopy(bounds);effects=[]
         # Capture in source order before any later bound's call effects. The
         # importer infers exact integer storage types after normalization.
         for field in ('start','step','end'):
             bound=getattr(captured,field)
             if bound is None:continue
+            origin_span=getattr(bound,'span',None) or getattr(origin,'span',None)
             prefix,bound=expression_calls(bound,True,depth);effects.extend(prefix)
             slot=ast.Identifier(fresh());runtime.add(slot.name)
             capture=ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=bound)
+            capture.span=origin_span
             capture._quantum_range_capture=True;effects.append(capture)
             setattr(captured,field,slot)
         return effects,captured
@@ -790,7 +798,7 @@ def lower_runtime_subroutines(program):
             if not isinstance(node.set_declaration,ast.RangeDefinition) or not isinstance(node.type,(ast.IntType,ast.UintType)):
                 raise error_at(node,'Quantum-call range loops require an integer binding and a range.')
             value=copy.copy(node);value.type=rewrite(node.type,env)
-            effects,value.set_declaration=capture_range_bounds(rewrite(node.set_declaration,env),depth)
+            effects,value.set_declaration=capture_range_bounds(rewrite(node.set_declaration,env),depth,node)
             binding=ast.Identifier(fresh());runtime.add(binding.name)
             inner=dict(env);inner[node.identifier.name]=binding;value.identifier=binding
             value.block=block(node.block,inner,True,depth,classical_names=(binding.name,),
@@ -841,7 +849,7 @@ def lower_runtime_subroutines(program):
         result = []
         for iteration in range(count):
             inner = dict(env); inner[name] = ast.IntegerLiteral(start + iteration * step)
-            result.append(ast.CompoundStatement(statements=block(node.block, inner, active, depth)))
+            result.append(stamp(ast.CompoundStatement(statements=block(node.block, inner, active, depth)), node))
         return result
 
     def expression_calls(value, active, depth):
@@ -870,9 +878,9 @@ def lower_runtime_subroutines(program):
             return capture_array_view(value,active,depth)
         if isinstance(value,ast.SizeOf) and is_array_target(value.target) and any(isinstance(item,ast.FunctionCall) and item.name.name in functions for item in walk(value.target)):
             effects,target=capture_array_view(value.target,active,depth)
-            return effects,ast.SizeOf(target=target,index=copy.deepcopy(value.index))
+            return effects,stamp(ast.SizeOf(target=target,index=copy.deepcopy(value.index)),value)
         if isinstance(value,ast.RangeDefinition) and any(isinstance(item,ast.FunctionCall) and item.name.name in functions for item in walk(value)):
-            return capture_range_bounds(value,depth)
+            return capture_range_bounds(value,depth,value)
         if isinstance(value, ast.FunctionCall) and value.name.name in functions and runtime_call(value, active):
             effects, replacement = activate(value, depth, active)
             if replacement is None:
@@ -885,14 +893,14 @@ def lower_runtime_subroutines(program):
                 # Keep the worker's short-circuit semantics when the RHS has
                 # statements: skipped operands must not measure or change qubits.
                 slot = ast.Identifier(fresh()); runtime.add(slot.name)
-                declaration = ast.ClassicalDeclaration(type=ast.BoolType(), identifier=slot,
-                    init_expression=ast.Cast(type=ast.BoolType(), argument=left))
+                declaration = stamp(ast.ClassicalDeclaration(type=ast.BoolType(), identifier=slot,
+                    init_expression=ast.Cast(type=ast.BoolType(), argument=left)), value)
                 condition = copy.deepcopy(slot)
                 if value.op.name == '||':
                     condition = ast.UnaryExpression(op=ast.UnaryOperator['!'], expression=condition)
-                assignment = ast.ClassicalAssignment(lvalue=copy.deepcopy(slot), op=ast.AssignmentOperator['='],
-                    rvalue=ast.Cast(type=ast.BoolType(), argument=right))
-                branch = ast.BranchingStatement(condition=condition, if_block=right_effects + [assignment], else_block=[])
+                assignment = stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(slot), op=ast.AssignmentOperator['='],
+                    rvalue=ast.Cast(type=ast.BoolType(), argument=right)), value)
+                branch = stamp(ast.BranchingStatement(condition=condition, if_block=right_effects + [assignment], else_block=[]), value)
                 return left_effects + [declaration, branch], copy.deepcopy(slot)
             result = copy.copy(value); result.lhs = left; result.rhs = right
             return left_effects, result
@@ -952,15 +960,15 @@ def lower_runtime_subroutines(program):
             captured=bit_aliases.bind(reference,active,depth)
             if captured is not None:
                 effects,alias=captured
-                prefix,view=bit_aliases.snapshot(alias);effects.extend(prefix)
+                prefix,view=bit_aliases.snapshot(alias,node);effects.extend(prefix)
                 effects.append(array_collection_loop(node,view,env,active,depth))
-                return ast.CompoundStatement(statements=effects)
+                return stamp(ast.CompoundStatement(statements=effects),node)
         type_=collection_scopes[-1].get(root.name) if isinstance(root,ast.Identifier) else None
         if not isinstance(type_,ast.BitType) or type_.size is None:return None
         width=collection_integer(type_.size,{})
         if not 1<=width<=64:raise error_at(node,'Bit collections require widths from 1 to 64.')
         name=fresh();backing=ast.ArrayType(base_type=ast.BoolType(),dimensions=[ast.IntegerLiteral(width)])
-        array_temporaries.append(ast.ClassicalDeclaration(type=backing,identifier=ast.Identifier(name),init_expression=None));collection_arrays.add(name);array_backing_types[name]=backing
+        array_temporaries.append(stamp(ast.ClassicalDeclaration(type=backing,identifier=ast.Identifier(name),init_expression=None),node));collection_arrays.add(name);array_backing_types[name]=backing
         collection_scopes[-1][name]=backing;array_scopes[-1].add(name)
         selected=ast.Identifier(name)
         for group in groups:
@@ -969,11 +977,11 @@ def lower_runtime_subroutines(program):
             selected=ast.IndexExpression(collection=selected,index=[axis])
         # Capture selector calls before reading the register's values.
         effects,view=capture_array_view(selected,active,depth,nonnegative=True)
-        effects.append(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[[]]))
+        effects.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(view)],shapes=[[]]),node))
         for index in range(width):
-            effects.append(ast.ClassicalAssignment(lvalue=ast.IndexedIdentifier(name=ast.Identifier(name),indices=[[ast.IntegerLiteral(index)]]),op=ast.AssignmentOperator['='],rvalue=ast.IndexExpression(collection=copy.deepcopy(root),index=[ast.IntegerLiteral(index)])))
+            effects.append(stamp(ast.ClassicalAssignment(lvalue=ast.IndexedIdentifier(name=ast.Identifier(name),indices=[[ast.IntegerLiteral(index)]]),op=ast.AssignmentOperator['='],rvalue=ast.IndexExpression(collection=copy.deepcopy(root),index=[ast.IntegerLiteral(index)])),node))
         effects.append(array_collection_loop(node,view,env,active,depth))
-        return ast.CompoundStatement(statements=effects)
+        return stamp(ast.CompoundStatement(statements=effects),node)
 
     def array_collection_loop(node, reference, env, active, depth):
         """Capture geometry and selected values once before the first iteration."""
@@ -983,20 +991,20 @@ def lower_runtime_subroutines(program):
         if isinstance(binding_type,ast.BitType) and binding_type.size is not None and collection_integer(binding_type.size,env)!=1:raise error_at(node,'Bit collection bindings must have width one.')
         prefix,view=capture_array_view(reference,active,depth)
         name=fresh();type_=copy.deepcopy(array_backing_types[view.name])
-        array_temporaries.append(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None));collection_arrays.add(name)
+        array_temporaries.append(stamp(ast.ClassicalDeclaration(type=type_,identifier=ast.Identifier(name),init_expression=None),node));collection_arrays.add(name)
         snapshot=copy.deepcopy(view);current=snapshot
         while current is not None:current.name=name;current.writable=True;current=current.parent
-        prefix.append(ArrayCopyStatement(destination=snapshot,sources=[view]))
+        prefix.append(stamp(ArrayCopyStatement(destination=snapshot,sources=[view]),node))
         cursor=ast.Identifier(fresh());binding=ast.Identifier(fresh());count=ast.Identifier(fresh())
         runtime.update((cursor.name,binding.name,count.name))
-        prefix.append(ast.ClassicalDeclaration(type=ast.IntType(),identifier=count,init_expression=ast.SizeOf(target=copy.deepcopy(snapshot),index=ast.IntegerLiteral(0))))
+        prefix.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(),identifier=count,init_expression=ast.SizeOf(target=copy.deepcopy(snapshot),index=ast.IntegerLiteral(0))),node))
         inner=dict(env);inner[node.identifier.name]=binding
         body=block(node.block,inner,active,depth,classical_names=(binding.name,),collection_types={binding.name:copy.deepcopy(binding_type)})
-        declaration=ast.ClassicalDeclaration(type=binding_type,identifier=binding,init_expression=ast.IndexExpression(collection=copy.deepcopy(snapshot),index=[copy.deepcopy(cursor)]))
+        declaration=stamp(ast.ClassicalDeclaration(type=binding_type,identifier=binding,init_expression=ast.IndexExpression(collection=copy.deepcopy(snapshot),index=[copy.deepcopy(cursor)])),node)
         if isinstance(binding_type,ast.BitType):declaration=bit_declaration(declaration)
         loop=ast.ForInLoop(type=ast.IntType(),identifier=cursor,set_declaration=ast.RangeDefinition(start=ast.IntegerLiteral(0),end=ast.BinaryExpression(op=ast.BinaryOperator['-'],lhs=count,rhs=ast.IntegerLiteral(1)),step=None),block=[declaration]+body)
         loop._quantum_runtime_for=True;loop.span=node.span
-        return ast.CompoundStatement(statements=prefix+[loop])
+        return stamp(ast.CompoundStatement(statements=prefix+[loop]),node)
 
     def collection_loop(node, env, active, depth):
         """Snapshot a finite value sequence, then use the existing range engine.
@@ -1016,14 +1024,14 @@ def lower_runtime_subroutines(program):
             effects, value = expression_calls(copy.deepcopy(item) if getattr(node,'_quantum_resolved_collection',False) else rewrite(item, env), active, depth)
             prefix.extend(effects)
             slot = ast.Identifier(fresh()); runtime.add(slot.name)
-            prefix.append(local(ast.ClassicalDeclaration(type=copy.deepcopy(binding_type), identifier=slot, init_expression=value)))
+            prefix.append(local(stamp(ast.ClassicalDeclaration(type=copy.deepcopy(binding_type), identifier=slot, init_expression=value), node)))
             snapshots.append(slot)
         cursor = ast.Identifier(fresh()); binding = ast.Identifier(fresh()); count = ast.Identifier(fresh())
         runtime.update((cursor.name, binding.name, count.name))
         # Retain a runtime bound through export/reimport too; a literal-only
         # range would be reclassified as compile-time by the pinned compiler.
-        prefix.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),
-            identifier=count, init_expression=ast.IntegerLiteral(len(snapshots))))
+        prefix.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),
+            identifier=count, init_expression=ast.IntegerLiteral(len(snapshots))), node))
         inner = dict(env); inner[node.identifier.name] = binding
         body = block(node.block, inner, active, depth, classical_names=(binding.name,),
             collection_types={binding.name: copy.deepcopy(binding_type)})
@@ -1031,19 +1039,19 @@ def lower_runtime_subroutines(program):
             if first == last:
                 return []
             if last-first == 1:
-                return [ast.ClassicalAssignment(lvalue=copy.deepcopy(binding), op=ast.AssignmentOperator['='],
-                    rvalue=copy.deepcopy(snapshots[first]))]
+                return [stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(binding), op=ast.AssignmentOperator['='],
+                    rvalue=copy.deepcopy(snapshots[first])), node)]
             middle = (first+last)//2
-            return [ast.BranchingStatement(
+            return [stamp(ast.BranchingStatement(
                 condition=ast.BinaryExpression(op=ast.BinaryOperator['<'], lhs=copy.deepcopy(cursor), rhs=ast.IntegerLiteral(middle)),
-                if_block=dispatch(first, middle), else_block=dispatch(middle, last))]
+                if_block=dispatch(first, middle), else_block=dispatch(middle, last)), node)]
         loop = ast.ForInLoop(type=ast.IntType(size=ast.IntegerLiteral(32)), identifier=cursor,
             set_declaration=ast.RangeDefinition(start=ast.IntegerLiteral(0),
                 end=ast.BinaryExpression(op=ast.BinaryOperator['-'], lhs=count, rhs=ast.IntegerLiteral(1)), step=None),
-            block=[local(ast.ClassicalDeclaration(type=binding_type, identifier=binding, init_expression=None))] + dispatch(0, len(snapshots)) + body)
+            block=[local(stamp(ast.ClassicalDeclaration(type=binding_type, identifier=binding, init_expression=None), node))] + dispatch(0, len(snapshots)) + body)
         loop._quantum_runtime_for = True
         loop.span = node.span
-        return ast.CompoundStatement(statements=prefix + [loop])
+        return stamp(ast.CompoundStatement(statements=prefix + [loop]), node)
 
     def dynamic_alias_operation(operation,depth):
         if isinstance(operation,(ast.QuantumGate,ast.QuantumPhase)):
@@ -1095,15 +1103,15 @@ def lower_runtime_subroutines(program):
             else:raise error_at(operation,'Quantum alias measurements require a bit-register destination.')
             if not 1<=width<=64:raise error_at(operation,'Measurement destination width must be from 1 to 64.')
             view=groups[0]
-            prefix.append(ArrayReferenceCheck(views=[copy.deepcopy(view.view)],shapes=[[width]]))
+            prefix.append(stamp(ArrayReferenceCheck(views=[copy.deepcopy(view.view)],shapes=[[width]]),operation))
             view.selections=[SourceQuantumSelection(register=copy.deepcopy(view.register),index=SourceArrayView(name=view.view.name,element_type=view.view.element_type,parent=copy.deepcopy(view.view),axes=[ast.IntegerLiteral(i)],writable=False)) for i in range(width)]
             result=copy.deepcopy(operation);replace(result,[view]);return prefix+[result]
         count=ast.Identifier(fresh());runtime.add(count.name)
-        prefix.append(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=count,init_expression=ast.IntegerLiteral(1)))
+        prefix.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=count,init_expression=ast.IntegerLiteral(1)),operation))
         def extent(group):return ast.SizeOf(target=copy.deepcopy(group.view),index=ast.IntegerLiteral(0)) if isinstance(group,SourceQuantumRegisterView) else ast.IntegerLiteral(1)
         for group in groups:
             size=extent(group)
-            prefix.append(ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['>'],lhs=copy.deepcopy(size),rhs=copy.deepcopy(count)),if_block=[ast.ClassicalAssignment(lvalue=copy.deepcopy(count),op=ast.AssignmentOperator['='],rvalue=size)],else_block=[]))
+            prefix.append(stamp(ast.BranchingStatement(condition=ast.BinaryExpression(op=ast.BinaryOperator['>'],lhs=copy.deepcopy(size),rhs=copy.deepcopy(count)),if_block=[stamp(ast.ClassicalAssignment(lvalue=copy.deepcopy(count),op=ast.AssignmentOperator['='],rvalue=size),operation)],else_block=[]),operation))
         def targets(cursor):
             result=[]
             for group in groups:
@@ -1228,7 +1236,7 @@ def lower_runtime_subroutines(program):
                 if isinstance(node, ast.WhileLoop):
                     effects, condition = expression_calls(value.while_condition, active, depth)
                     if effects:
-                        stop = ast.BranchingStatement(condition=ast.UnaryExpression(op=ast.UnaryOperator['!'], expression=condition), if_block=[ast.BreakStatement()], else_block=[])
+                        stop = stamp(ast.BranchingStatement(condition=ast.UnaryExpression(op=ast.UnaryOperator['!'], expression=condition), if_block=[stamp(ast.BreakStatement(), node)], else_block=[]), node)
                         value.while_condition = ast.BooleanLiteral(True)
                         value.block = effects + [stop] + value.block
             elif isinstance(node, ast.CompoundStatement):
@@ -1266,7 +1274,7 @@ def lower_runtime_subroutines(program):
                     result.extend(prefix);value.lvalue=target
                     if effects and value.op.name!='=':
                         saved=ast.Identifier(fresh());runtime.add(saved.name)
-                        result.append(ast.ClassicalDeclaration(type=copy.deepcopy(target.element_type),identifier=saved,init_expression=copy.deepcopy(target)))
+                        result.append(stamp(ast.ClassicalDeclaration(type=copy.deepcopy(target.element_type),identifier=saved,init_expression=copy.deepcopy(target)),value))
                         rhs=ast.BinaryExpression(op=ast.BinaryOperator[value.op.name[:-1]],lhs=copy.deepcopy(saved),rhs=rhs);value.op=ast.AssignmentOperator['=']
                 result.extend(effects);value.rvalue=rhs
             elif isinstance(value,ast.ClassicalAssignment) and isinstance(value.lvalue,ast.IndexedIdentifier) and value.lvalue.name.name in array_scopes[-1]:
@@ -1283,9 +1291,9 @@ def lower_runtime_subroutines(program):
                         probe=indices+[index]
                         target=ast.IndexExpression(collection=copy.deepcopy(value.lvalue.name),index=[ast.RangeDefinition(start=copy.deepcopy(i),end=copy.deepcopy(i),step=None) for i in probe])
                         check=ast.Identifier(fresh());runtime.add(check.name)
-                        result.append(ast.ClassicalDeclaration(type=ast.IntType(),identifier=check,init_expression=ast.SizeOf(target=target,index=None)))
+                        result.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(),identifier=check,init_expression=ast.SizeOf(target=target,index=None)),value))
                         slot=ast.Identifier(fresh());runtime.add(slot.name)
-                        result.append(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=index));index=slot
+                        result.append(stamp(ast.ClassicalDeclaration(type=ast.IntType(),identifier=slot,init_expression=index),value));index=slot
                     indices.append(index)
                 value.lvalue.indices=[indices]
                 result.extend(effects);value.rvalue=rhs
@@ -1300,9 +1308,9 @@ def lower_runtime_subroutines(program):
             else:result.append(value)
         return result
 
-    def bit_alias_array(type_,width,initial):
+    def bit_alias_array(type_,width,initial,origin=None):
         name=fresh();backing=ast.ArrayType(base_type=copy.deepcopy(type_),dimensions=[ast.IntegerLiteral(width)])
-        declaration=ast.ClassicalDeclaration(type=backing,identifier=ast.Identifier(name),init_expression=initial)
+        declaration=stamp(ast.ClassicalDeclaration(type=backing,identifier=ast.Identifier(name),init_expression=initial),origin)
         array_temporaries.append(declaration)
         collection_arrays.add(name);array_backing_types[name]=backing
         return declaration

@@ -23,6 +23,28 @@ int main(){try {
  eo.approximation=APPROXIMATION_EXACT;
  equal("quantum:1=1=1","1");equal("quantum:1=1=2","0");
  equal("quantum:x=x=x","1");
+ equal("quantum:binaryfraction(vector(1,0,1),3,1/3)","2/3");
+ equal("quantum:binaryfraction(vector(1,0,1),2,1/3)","4/3");
+ equal(R"(quantum: 1/6 ∈ recoverphase(171/1024,21))","1");
+ equal(R"(quantum: cardinality(recoverphase(1/8,2)))","0");
+ equal(R"(quantum: 5/7 ∈ recoverphase(sqrt(2)/2,8))","1");
+ equal(R"(quantum:replace(replace(replace(binarytail("a_",4),a_5,1),a_4,0),binarytail("a_",6),0))","1/4");
+ equal(R"(quantum:checkaction(X,(|0>\mapsto|1>)))","1");
+ equal("quantum:checkaction(Z,(|0>↦|1>))","0");
+ equal("quantum:checkaction(Z,(|1>↦-|1>))","1");
+ equal("quantum:checkaction(identity(8),replace(replace(replace((|y>|a>↦|y>|a>),|y>,basis(0,4)),|a>,basis(0,2)),a,0))","1");
+ equal(R"(quantum:4/pi^2\approx 0.405)","1");
+ equal("quantum:4/pi^2≈0.4050","0");
+ equal("quantum:exp(2*pi*i/100)≈0.998+0.063i","1");
+ equal("quantum:exp(2*pi*i/100)≈0.998-0.063i","0");
+ equal(R"(quantum:replace((δ=\pm 1/2),δ,-1/2))","1");
+ equal("quantum:replace((δ=±1/2),δ,0)","0");
+ equal(R"(quantum:replace((Z_{\mathrm{OR}}), "Z_OR", 7))","7");
+ equal("quantum:3=1±2*3-4","1");
+ equal(R"(quantum:0\in\bigl[-1/2,1/2\bigr])","1");
+ equal("quantum:1∈(0,1)","0");equal("quantum:1∈[1,1]","1");
+ equal("quantum:0∈(0,1]","0");equal("quantum:1∈[0,1)","0");
+ equal("quantum:-1=1±(2*3-4)","1");
  equal("quantum:replace(([0;0;0;1]=|2x+1>=|x+2>),x,1)","1");
  equal("quantum:replace((|2x+1>=|x+2>=[0;0;0;1]),x,1)","1");
  equal("quantum:replace((|2x+1>=|x+2>=[0;0;0;1]),x,0)","0");
@@ -91,6 +113,18 @@ int main(){try {
  }
  // IBM-028 Fourier exponents mix free coefficients and summation indices.
  // Juxtaposition must be split while the TeX binder is still in scope.
+ equal(R"(quantum:replace((p_0,\ldots,p_{m-1}),m,3)=(p_0,p_1,p_2))","1");
+ equal(R"(quantum:replace((\lambda_0,\ldots,\lambda_{n-1}),n,2)=(\lambda_0,\lambda_1))","1");
+ equal(R"(quantum:\Tr_{1}\bigl([1,0,0,0;0,2,0,0;0,0,3,0;0,0,0,4]\bigr))","[3,0;0,7]");
+ equal(R"(quantum:\Tr_{0}\begin{pmatrix}1&0&0&0\\0&2&0&0\\0&0&3&0\\0&0&0&4\end{pmatrix})","[4,0;0,6]");
+ equal(R"(quantum:\sum_{a,b=0}^{2}{3a+b})","36");
+ equal(R"(quantum:\sum_{a,b=0}^{2} ab+1)","10");
+ equal(R"(quantum:\sum_{s,t\in\{0,1\}}{s+2t})","6");
+ equal(R"(quantum:\sum_{a=1}^{2}{\sum_{a,b=1}^{a}{1}})","5");
+ equal(R"(quantum:\sum_{X,Y=1}^{2}{X+Y})","12");
+ equal(R"(quantum:(\sum_{a,b=1}^{2}{aX})|0>)","[0;6]");
+ equal(R"(quantum:(\sum_{X,Y=1}^{2}{XY}) X|0>)","[0;9]");
+ equal(R"(quantum:\sum_{i,j=1}^{2}{ij})","9");
  equal(R"(quantum:replace((\sum_{v=0}^1 uv),u,2))","2");
  equal(R"(quantum:replace((\sum_{v=0}^1 u v),u,2))","2");
  equal(R"(quantum:replace((\sum_{v=0}^1 u*v),u,2))","2");

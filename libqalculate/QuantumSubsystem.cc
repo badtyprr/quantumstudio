@@ -42,6 +42,76 @@ bool validSubsystems(const MathStructure &matrix,const MathStructure &labels,con
  if(product!=matrix.rows())return subsystemError("Subsystem dimension product must equal the matrix dimension.");
  return true;
 }
+struct RegisterColumn {
+ MathStructure value;
+ std::string labels;
+ std::vector<int> dimensions;
+};
+bool reorderColumn(RegisterColumn &state,const std::string &order,const EvaluationOptions &eo) {
+ if(state.labels==order)return true;
+ if(order.size()!=state.labels.size())return subsystemError("Register sets differ between state expressions.");
+ MathStructure axes,dims;axes.clearVector();dims.clearVector();std::vector<int> sorted;
+ for(char name:order) {
+  size_t axis=state.labels.find(name);
+  if(axis==std::string::npos)return subsystemError("Register sets differ between state expressions.");
+  axes.addChild(MathStructure(int(axis),1));sorted.push_back(state.dimensions[axis]);
+ }
+ for(int width:state.dimensions)dims.addChild(MathStructure(width,1));
+ MathStructure permuted(CALCULATOR->getFunction("qpermutedim"),&state.value,&axes,&dims,NULL);
+ permuted.eval(eo);if(!permuted.isMatrix())return false;
+ state.value=permuted;state.labels=order;state.dimensions.swap(sorted);return true;
+}
+bool registerColumn(RegisterColumn &state,const MathStructure &expr,const EvaluationOptions &eo) {
+ if(CALCULATOR->aborted())return false;
+ auto marker=CALCULATOR->getFunction("qregket");
+ if(expr.isFunction() && expr.function()==marker && expr.size()==2 && expr[1].isSymbolic()) {
+  state.labels=expr[1].symbol();
+  const bool numbered=state.labels.size()==1 && state.labels[0]>='0' && state.labels[0]<='9';
+  if(!numbered && (state.labels.empty() || state.labels.size()>32 || state.labels.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ")!=std::string::npos))
+   return subsystemError("A labelled ket requires uppercase register names or a single register number.");
+  for(size_t k=0;k<state.labels.size();++k)if(state.labels.find(state.labels[k])!=k)return subsystemError("Repeated register in a ket.");
+  state.value=expr[0];state.value.eval(eo);
+  if(!state.value.isMatrix())return state.value.containsUnknowns() ? false : subsystemError("A labelled state must be a column vector.");
+  if(state.value.columns()!=1 || !state.value.rows() || state.value.rows()>1024)return subsystemError("A labelled state must have 1 to 1024 rows and one column.");
+  if(state.labels.size()==1)state.dimensions.push_back(int(state.value.rows()));
+  else {
+   if(state.labels.size()>10 || state.value.rows()!=(size_t(1)<<state.labels.size()))
+    return subsystemError("A grouped qubit ket requires one named register per qubit.");
+   state.dimensions.assign(state.labels.size(),2);
+  }
+  return true;
+ }
+ if(!expr.containsFunction(marker)) {
+  state.value=expr;state.value.eval(eo);
+  return state.value.representsScalar() || subsystemError("A state factor requires register labels.");
+ }
+ std::string op=expr.isFunction() ? expr.function()->referenceName() :
+  expr.isMultiplication() ? "qmul" : expr.isAddition() ? "qadd" : "";
+ const bool add=op=="qadd" || op=="qsub";
+ if((!add && op!="qmul" && op!="qadjacent" && op!="qtensor") || expr.size()<2)
+  return subsystemError("Unsupported operation on a labelled ket.");
+ if(!registerColumn(state,expr[0],eo))return false;
+ for(size_t k=1;k<expr.size();++k) {
+  RegisterColumn right;if(!registerColumn(right,expr[k],eo))return false;
+  std::string operation=op;
+  if(add) {
+   if(!reorderColumn(right,state.labels,eo))return false;
+   if(state.dimensions!=right.dimensions)return subsystemError("Register dimensions differ between summands.");
+  } else if(!state.labels.empty() && !right.labels.empty()) {
+   if(state.labels.find_first_of(right.labels)!=std::string::npos)return subsystemError("Tensor factors must name distinct registers.");
+   if(!state.value.isMatrix() || !right.value.isMatrix() || !right.value.rows())return false;
+   if(state.value.rows()>1024/right.value.rows())return subsystemError("The labelled tensor product exceeds 1024 rows.");
+   state.labels+=right.labels;state.dimensions.insert(state.dimensions.end(),right.dimensions.begin(),right.dimensions.end());
+   operation="qtensor";
+  } else {
+   if(state.labels.empty()){state.labels=right.labels;state.dimensions=right.dimensions;}
+   operation="qmul";
+  }
+  MathStructure value(CALCULATOR->getFunction(operation),&state.value,&right.value,NULL);
+  value.eval(eo);state.value=value;
+ }
+ return true;
+}
 class QuantumSubsystemFunction: public MathFunction {
  std::string op;
  public:
@@ -50,6 +120,25 @@ class QuantumSubsystemFunction: public MathFunction {
  bool representsScalar(const MathStructure &args) const {return op=="qsubsystems" ? false : MathFunction::representsScalar(args);}
  bool representsNonMatrix(const MathStructure &args) const {return op=="qsubsystems" ? false : MathFunction::representsNonMatrix(args);}
  int calculate(MathStructure &out,const MathStructure &raw,const EvaluationOptions &eo) {
+  if(op=="qregket")return 0;
+  if(op=="qorderedket") {
+   if(!raw[1].isSymbolic())return 0;
+   // A probability display takes a norm after assembling the state.
+   // Keep the register labels on the column, including through a power.
+   const MathStructure *norm=&raw[0];
+   if(norm->isFunction() && norm->function()->referenceName()=="qpower" && norm->size()==2)norm=&(*norm)[0];
+   if(norm->isFunction() && norm->function()->referenceName()=="qnorm" && norm->size()==1) {
+    RegisterColumn state;
+    if(!registerColumn(state,(*norm)[0],eo) || !reorderColumn(state,raw[1].symbol(),eo))return 0;
+    MathStructure value(norm->function(),&state.value,NULL);
+    if(norm==&raw[0])out=value;
+    else out.set(raw[0].function(),&value,&raw[0][1],NULL);
+    out.eval(eo);return 1;
+   }
+   RegisterColumn state;
+   if(!registerColumn(state,raw[0],eo) || !reorderColumn(state,raw[1].symbol(),eo))return 0;
+   out=state.value;return 1;
+  }
   if(op=="qsubsystems") {
    // The notation parser quotes labels, so evaluating their vector constructor
    // never turns names into assigned variables, gates or scalar constants.
@@ -58,6 +147,26 @@ class QuantumSubsystemFunction: public MathFunction {
    if(matrix.equals(raw[0]) && labels.equals(raw[1]) && dims.equals(raw[2]))return 0;
    out=MathStructure(static_cast<MathFunction*>(this),static_cast<MathStructure*>(NULL));
    out.addChild(matrix);out.addChild(labels);out.addChild(dims);return 1;
+  }
+  if(op=="qptraceregisters") {
+   if(!raw[1].isSymbolic()) {subsystemError("A grouped trace requires uppercase register names.");return 0;}
+   const std::string names=raw[1].symbol();
+   if(names.size()<2 || names.size()>32 || names.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ")!=std::string::npos) {
+    subsystemError("A grouped trace requires 2 to 32 uppercase register names.");return 0;
+   }
+   MathStructure state=raw[0];state.eval(eo);
+   if(state.isUnknown())return 0;
+   if(!mappedSubsystems(state)) {
+    // On an ordinary matrix the same spelling may already be bound to an axis index.
+    MathStructure args=raw;args[0]=state;
+    return CALCULATOR->getFunction("qptraceselect")->calculate(out,args,eo);
+   }
+   if(!validSubsystems(state[0],state[1],state[2]))return 0;
+   MathStructure axes;axes.clearVector();
+   for(size_t k=0;k<state[1].size();++k)if(state[1][k].equals(raw[1]))axes.addChild(raw[1]);
+   if(!axes.size())for(char name:names)axes.addChild(MathStructure(std::string(1,name),true));
+   MathStructure args;args.clearVector();args.addChild(state);args.addChild(axes);
+   return CALCULATOR->getFunction("qptrace")->calculate(out,args,eo);
   }
   if(op=="qptrace" || op=="qptracedim" || op=="qptraceselect") {
    MathStructure state=raw[0];state.eval(eo);
@@ -78,6 +187,19 @@ class QuantumSubsystemFunction: public MathFunction {
     }
     MathStructure args;args.clearVector();args.addChild(state[0]);args.addChild(indices);args.addChild(state[2]);
     return CALCULATOR->getFunction("qptracedim")->calculate(out,args,eo);
+   }
+   // A state variable may later receive a labelled subsystem mapping.
+   // Retain both selector interpretations until the state is supplied.
+   if(op=="qptraceselect" && state.isUnknown()) {
+    MathStructure labels=raw[1];labels.eval(eo);
+    const MathStructure &indices=raw[2];
+    // An identical pair in both interpretations cannot select distinct axes.
+    if(labels.isVector() && labels.size()==indices.size())
+     for(size_t k=1;k<labels.size();++k)for(size_t j=0;j<k;++j)
+      if(labels[j].equals(labels[k]) && indices[j].equals(indices[k])) {
+       subsystemError("Duplicate traced subsystem labels.");return 0;
+      }
+    return 0;
    }
    if(op=="qptraceselect") {
     // The same spelling can denote metadata on a mapped value or an assigned
@@ -281,6 +403,8 @@ class QuantumSubsystemFunction: public MathFunction {
 };
 }
 void registerQuantumSubsystem(Calculator &calculator) {
- for(const auto &entry:{std::pair<const char *,int>("qapply",3),{"qsubsystems",3},{"qpermute",2},{"qpermutedim",3},{"qptrace",2},{"qptraceselect",3},{"qptracedim",3},{"qptranspose",2},{"qptransposedim",3}})
+ calculator.addFunction(new QuantumSubsystemFunction("qregket",2));
+ calculator.addFunction(new QuantumSubsystemFunction("qorderedket",2));
+ for(const auto &entry:{std::pair<const char *,int>("qapply",3),{"qsubsystems",3},{"qpermute",2},{"qpermutedim",3},{"qptrace",2},{"qptraceselect",3},{"qptraceregisters",3},{"qptracedim",3},{"qptranspose",2},{"qptransposedim",3}})
   calculator.addFunction(new QuantumSubsystemFunction(entry.first,entry.second));
 }

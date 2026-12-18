@@ -3,7 +3,7 @@ import copy
 from dataclasses import dataclass
 import openqasm3.ast as ast
 from qasm_runtime_arrays import SourceArrayView, ArrayReferenceCheck, split_reference
-from qasm_source_diagnostics import error_at
+from qasm_source_diagnostics import error_at, copy_span
 
 
 @dataclass
@@ -34,8 +34,8 @@ class BitAliases:
         if not view.rank:return copy.deepcopy(view)
         return SourceArrayView(name=view.name,element_type=view.element_type,parent=copy.deepcopy(view),axes=[index],writable=False)
 
-    def array(self,type_,values=None):
-        declaration=self.declare_array(type_,64,values)
+    def array(self,type_,values=None,origin=None):
+        declaration=self.declare_array(type_,64,values,origin)
         name=declaration.identifier.name;self.arrays[name]=declaration
         return SourceArrayView(name=name,element_type=type_,parent=None,
                                axes=[self.range(ast.IntegerLiteral(0),ast.IntegerLiteral(63))])
@@ -45,7 +45,7 @@ class BitAliases:
         width=1 if type_.size is None else self.integer(type_.size)
         if not 1<=width<=64 or len(self.bits)+width>64:raise error_at(root,'Classical aliases support at most 64 physical bits.')
         if self.identity is None:
-            self.identity=self.array(ast.UintType(size=ast.IntegerLiteral(32)))
+            self.identity=self.array(ast.UintType(size=ast.IntegerLiteral(32)),origin=root)
         offset=len(self.bits)
         for index in range(width):
             self.bits.append(copy.deepcopy(root) if type_.size is None else ast.IndexExpression(collection=copy.deepcopy(root),index=[ast.IntegerLiteral(index)]))
@@ -88,22 +88,27 @@ class BitAliases:
             # A zero-width alias is invalid even when no loop consumes it.
             first=SourceArrayView(name=view.name,element_type=view.element_type,parent=copy.deepcopy(view),
                                   axes=[self.range(ast.IntegerLiteral(0),ast.IntegerLiteral(0))],writable=False)
-            effects.append(ArrayReferenceCheck(views=[first],shapes=[[1]]))
+            effects.append(copy_span(ArrayReferenceCheck(views=[first],shapes=[[1]]),value))
         return effects,SourceBitAlias(view)
 
-    def loop(self,cursor,stop,body):
+    def loop(self,cursor,stop,body,source=None):
         # Retain a runtime bound through export/reimport, including singleton aliases.
         count=ast.Identifier(self.fresh())
         declaration=ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=count,init_expression=stop)
         value=ast.ForInLoop(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=cursor,
                            set_declaration=self.range(ast.IntegerLiteral(0),self.binary('-',copy.deepcopy(count),ast.IntegerLiteral(1))),block=body)
         value._quantum_runtime_for=True
-        return ast.CompoundStatement(statements=[declaration,value])
+        result=ast.CompoundStatement(statements=[declaration,value])
+        if source is not None:
+            copy_span(declaration,source);copy_span(value,source);copy_span(result,source)
+        return result
 
     @staticmethod
-    def store(view,index,value):
+    def store(view,index,value,source=None):
         target=ast.IndexedIdentifier(name=ast.Identifier(view.name),indices=[[index]])
-        return ast.ClassicalAssignment(lvalue=target,op=ast.AssignmentOperator['='],rvalue=value)
+        result=ast.ClassicalAssignment(lvalue=target,op=ast.AssignmentOperator['='],rvalue=value)
+        if source is not None:copy_span(result,source)
+        return result
 
     def initialize_identity_values(self):
         # Geometry-only aliases do not read this map. Avoid emitting 64 stores
@@ -112,9 +117,11 @@ class BitAliases:
 
     def concatenate(self,parts,active,depth,source):
         if not 1<=len(parts)<=64:raise error_at(source,'Classical aliases require 1 to 64 nonempty selections.')
-        combined=self.array(ast.UintType(size=ast.IntegerLiteral(32)))
+        combined=self.array(ast.UintType(size=ast.IntegerLiteral(32)),origin=source)
         count=ast.Identifier(self.fresh())
-        effects=[ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=count,init_expression=ast.IntegerLiteral(0))]
+        count_decl=ast.ClassicalDeclaration(type=ast.IntType(size=ast.IntegerLiteral(32)),identifier=count,init_expression=ast.IntegerLiteral(0))
+        if source is not None:copy_span(count_decl,source)
+        effects=[count_decl]
         for part in parts:
             result=self.bind(part,active,depth)
             if result is None:raise error_at(part,'Classical aliases cannot mix bits and qubits.')
@@ -127,16 +134,17 @@ class BitAliases:
             identities=[SourceArrayView(name=self.identity.name,element_type=self.identity.element_type,parent=None,
                                         axes=[self.range(copy.deepcopy(index),copy.deepcopy(index))]) for index in (selected,previous)]
             check=ArrayReferenceCheck(views=identities,shapes=[[1],[1]])
-            body=[self.loop(prior,copy.deepcopy(count),[check]),self.store(combined,copy.deepcopy(count),selected),
-                  ast.ClassicalAssignment(lvalue=copy.deepcopy(count),op=ast.AssignmentOperator['+='],rvalue=ast.IntegerLiteral(1))]
-            effects.append(self.loop(cursor,self.size(alias.view),body))
+            increment=ast.ClassicalAssignment(lvalue=copy.deepcopy(count),op=ast.AssignmentOperator['+='],rvalue=ast.IntegerLiteral(1))
+            if source is not None:copy_span(check,source);copy_span(increment,source)
+            body=[self.loop(prior,copy.deepcopy(count),[check],source),self.store(combined,copy.deepcopy(count),selected,source),increment]
+            effects.append(self.loop(cursor,self.size(alias.view),body,source))
         combined.axes=[self.range(ast.IntegerLiteral(0),self.binary('-',copy.deepcopy(count),ast.IntegerLiteral(1)))];combined.writable=False
         return effects,SourceBitAlias(combined)
 
-    def snapshot(self,alias):
-        values=self.array(ast.BoolType());effects=[]
+    def snapshot(self,alias,source=None):
+        values=self.array(ast.BoolType(),origin=source);effects=[]
         for index,bit in enumerate(self.bits):
-            effects.append(self.store(values,ast.IntegerLiteral(index),copy.deepcopy(bit)))
+            effects.append(self.store(values,ast.IntegerLiteral(index),copy.deepcopy(bit),source))
         if alias.view.rank==1 and alias.view.name==self.identity.name:
             selected=copy.deepcopy(alias.view)
             view=selected
@@ -146,11 +154,11 @@ class BitAliases:
                 view.writable=False
                 view=view.parent
             return effects,selected
-        selected=self.array(ast.BoolType())
+        selected=self.array(ast.BoolType(),origin=source)
         self.initialize_identity_values()
         cursor=ast.Identifier(self.fresh())
         physical=self.element(alias.view,copy.deepcopy(cursor))
         read=self.element(values,physical)
-        effects.append(self.loop(cursor,self.size(alias.view),[self.store(selected,copy.deepcopy(cursor),read)]))
+        effects.append(self.loop(cursor,self.size(alias.view),[self.store(selected,copy.deepcopy(cursor),read,source)],source))
         selected.axes=[self.range(ast.IntegerLiteral(0),self.binary('-',self.size(alias.view),ast.IntegerLiteral(1)))];selected.writable=False
         return effects,selected

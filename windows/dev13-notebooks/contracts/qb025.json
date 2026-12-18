@@ -1,0 +1,122 @@
+{
+  "version": 2,
+  "id": "qb025",
+  "route": "selected-cells/direct-native-execution",
+  "profile": "qiskit-aer-win-py312",
+  "source": {
+    "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/quobly_alloy_forge_quickstart.ipynb",
+    "revision": "86787e1ba372facc224f925189755e69c479828b",
+    "sha256": "d3e806a15eca86f9c7e92120faa3319b2b9639e2409f497015f2b436817cf66c",
+    "cells": [
+      {
+        "index": 0,
+        "type": "markdown",
+        "sha256": "bba7f385721fbe8b7b6059c885e45b33c56dff7466f043dc2ec86d0167acdbba"
+      },
+      {
+        "index": 1,
+        "type": "code",
+        "sha256": "0499be04f4b3a224a87a4891a155dd23614852e2a34488d47a5714dbdd226da4"
+      },
+      {
+        "index": 2,
+        "type": "markdown",
+        "sha256": "1b22e5b8dfef05436d3e4c40f042a3e4c8d062a548ed1f4b4a642fb3448a9968"
+      },
+      {
+        "index": 3,
+        "type": "code",
+        "sha256": "4f43a9ebe1e65c0f83566dbb82115b02a88c9f86a728ab056c8c8429c6ea1d68"
+      },
+      {
+        "index": 4,
+        "type": "markdown",
+        "sha256": "6cfe91e7f6279cbb3b4e66e7c8f50a0928d360686b37a4ae0100decb1b11e9c5"
+      },
+      {
+        "index": 5,
+        "type": "code",
+        "sha256": "68a20c8feda0b632455f1731a2122043de63340e186cf0bb42a2132e58728f37"
+      },
+      {
+        "index": 6,
+        "type": "markdown",
+        "sha256": "806fdc0d1d76d2988468555114fa67efbfa74b8c48002288661f151732d33416"
+      },
+      {
+        "index": 7,
+        "type": "code",
+        "sha256": "032928abdbc2e0fda43145e6e3d04b0e3406fb15077bfe568f3031756edce395"
+      },
+      {
+        "index": 8,
+        "type": "markdown",
+        "sha256": "33aad9f3d8e0ebb3352c9c82822f6d39faf3985c1a591983efe5bf75c334b772"
+      },
+      {
+        "index": 9,
+        "type": "markdown",
+        "sha256": "71fb0f179803e4edddd33c9360880790f1b73268b163804def8d28d3dec4052d"
+      },
+      {
+        "index": 10,
+        "type": "code",
+        "sha256": "32cdff34648d975890eb5f137df076f6e9bcdba2de80e0b21a943adf7290724b"
+      },
+      {
+        "index": 11,
+        "type": "markdown",
+        "sha256": "25de2ce21f76dbf4b0fbbaa632a4d96f4f8f1b1e1aec542b77d5f1ddb377a333"
+      },
+      {
+        "index": 12,
+        "type": "code",
+        "sha256": "40a81819fb1c7e58d4647ca83c19518600c2890a8956d02ba8827fcb68e21bb3"
+      },
+      {
+        "index": 13,
+        "type": "markdown",
+        "sha256": "e7486ccc1d262ddacf332e09bccae73b21c8f1b248f59db09eaa891923e93bb7"
+      },
+      {
+        "index": 14,
+        "type": "code",
+        "sha256": "667e7a748579ba45dcb91408d72eff8510a5dda6c149b2bcc69917d50428f7dc"
+      },
+      {
+        "index": 15,
+        "type": "markdown",
+        "sha256": "e052be04201a395912db1437e59f3a49adbd00f94a3e0b30e60f04e42eb4fba4"
+      },
+      {
+        "index": 16,
+        "type": "markdown",
+        "sha256": "2eac578da51e68d9ad4e2b63856c496b1308f1532bcdbfface6e08de6446d07b"
+      }
+    ]
+  },
+  "selected_cells": [
+    5
+  ],
+  "code_cells": [
+    5
+  ],
+  "excluded_code_cells": {
+    "1": "Unpinned pip install; locked local profile used instead",
+    "3": "Connects to remote Quobly Alloy Forge device",
+    "7": "Runs ideal job on remote Quobly device",
+    "10": "Runs noisy job on remote Quobly device",
+    "12": "Defines 6-qubit GHZ and immediately submits to remote device",
+    "14": "Plots remote 6-qubit comparison"
+  },
+  "preamble": null,
+  "witness": {
+    "path": "witnesses/qb025.py",
+    "sha256": "74141595dab1e05715ef67f75b3066918e3468e4cc7f75b854d60c4e67d9c5ed",
+    "hash_encoding": "UTF-8 with LF; authored witness only"
+  },
+  "required_images": [],
+  "required_text": {},
+  "acceptance_field": "accepted",
+  "output_artifacts": []
+}

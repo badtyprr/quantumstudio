@@ -1,0 +1,46 @@
+{
+  "task": "DEV-12",
+  "scope": "Generalized Hermitian eigensolver (H C = lambda S C) with optional singular-overlap regularization",
+  "date": "2026-12-17",
+  "base_revision": "de08a475da790f2cd5c7e01c3ca1779b5ac91a5d",
+  "functions": {
+    "qhgeigenvalues": {
+      "alias": "hgeigenvalues",
+      "arity": 2,
+      "semantics": "Returns ascending real eigenvalues (n x 1) for finite Hermitian (H, S) with positive-definite overlap matrix S (dimension 1..64)."
+    },
+    "qhgeigenvectors": {
+      "alias": "hgeigenvectors",
+      "arity": 2,
+      "semantics": "Returns S-orthonormal eigenvector columns (n x n) ordered to match hgeigenvalues."
+    },
+    "qhgeigenvaluesreg": {
+      "alias": "hgeigenvalues_reg",
+      "arity": 3,
+      "semantics": "Returns projected eigenvalues (m x 1) keeping positive-semidefinite overlap eigenmodes with s_j >= tol * s_max (0 < tol < 1)."
+    },
+    "qhgeigenvectorsreg": {
+      "alias": "hgeigenvectors_reg",
+      "arity": 3,
+      "semantics": "Returns S-orthonormal projected eigenvector columns (n x m) matching hgeigenvalues_reg."
+    }
+  },
+  "fixtures_verified": [
+    "IBM-092 cell-50 full-rank 3x3 Krylov pair (A=[4,-1,0;-1,4,-1;0,-1,4], v=(1,0,0), K=[v,Av,A^2 v])",
+    "Complex 2x2 Hermitian (H, S) generalized spectrum 2 +/- 2*sqrt(2/3)",
+    "Rank-deficient 3x3 overlap S = K^T K solved via hgeigenvalues_reg/hgeigenvectors_reg returning m=2 modes",
+    "Singleton 1x1 matrix preservation and Copy/re-entry round trips in quantum-worker",
+    "Explicit rejections for singular S, indefinite S, mismatched sizes, and invalid thresholds"
+  ],
+  "source_sha256": {
+    "libqalculate/QuantumEigensystem.cc": "654b9865551f010ce1883b3bd5c219b0351996f544488e7fcf16396c2e073bfd",
+    "libqalculate/QuantumNotation.cc": "c2381e594dd812ea71fa7c6fcbe4be235c56421b121c438215d917d5b45d1be5",
+    "src/quantum-eigensystem-test.cc": "d53f384efaeff82f4e1878d0683ca1e3d22ea84c7e01b96ee347f1e80bcb67c3",
+    "src/quantum-eigensystem-worker-test.py": "dbc49fe07cf18b54a5a810f5427ec61ef46e07c60d096560c619a5b983d5806"
+  },
+  "verification": {
+    "quantum_eigensystem_test_checks_passed": 1114721,
+    "quantum_eigensystem_worker_requests_passed": 44,
+    "quantum_notation_test_passed": 582
+  }
+}

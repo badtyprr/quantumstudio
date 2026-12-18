@@ -2,6 +2,7 @@
 #ifndef QUANTUM_DISPLAY_H
 #define QUANTUM_DISPLAY_H
 #include "MathStructure.h"
+#include "QuantumNotation.h"
 #include "Function.h"
 #include "Variable.h"
 #include <set>
@@ -93,6 +94,19 @@ class Printer {
  }
  Fragment render(const MathStructure &value,unsigned depth) {
   if(depth>128 || ++nodes>2048)return fallback(value);
+  // A space between columns also denotes multiplication in quantum input.
+  // Use explicit separators so a displayed matrix keeps its shape on paste.
+  if(value.isMatrix() && value.columns()>1) {
+   std::string text="[";
+   for(size_t row=1;row<=value.rows();++row) {
+    if(row>1)text+="; ";
+    for(size_t col=1;col<=value.columns();++col) {
+     if(col>1)text+=", ";
+     text+=render(*value.getElement(row,col),depth+1).text;
+    }
+   }
+   return Fragment(text+"]");
+  }
   if(value.isVector() && !value.isMatrix() && value.size()>0) {
    bool labels=true;
    for(size_t i=0;i<value.size();++i)labels=labels && value[i].isFunction() && (value[i].function()->referenceName()=="qbitlabel" || value[i].function()->referenceName()=="qtuple");
@@ -105,7 +119,18 @@ class Printer {
   for(auto i=bindings.rbegin();i!=bindings.rend();++i)if(value.equals(i->first))return Fragment(i->second);
   if(value.isSymbolic() && familyName(value.symbol())!=value.symbol())return Fragment(familyName(value.symbol()));
   if(value.isVariable() && !value.variable()->isKnown())return Fragment(value.variable()->referenceName());
+  // Bare c denotes the speed of light on re-entry.
+  if(value.isSymbolic() && value.symbol()=="c")return Fragment("'c'");
   if(value.isSymbolic() && value.symbol().size()==1 && std::isalpha(static_cast<unsigned char>(value.symbol()[0])) && value.symbol()!="i" && value.symbol()!="e")return Fragment(value.symbol());
+  if(value.isLogicalAnd() || value.isLogicalOr()) {
+   const int level=value.isLogicalAnd() ? 3 : 2;
+   std::string text;
+   for(size_t k=0;k<value.size();++k) {
+    if(k)text+=value.isLogicalAnd() ? " and " : " or ";
+    text+=grouped(render(value[k],depth+1),level);
+   }
+   return Fragment(text,level);
+  }
   // Evaluation can turn scalar quantum operations into ordinary arithmetic.
   // Recurse through that arithmetic without changing its order or clipboard AST.
   if(value.isAddition() || value.isMultiplication() || value.isPower() || value.isComparison() || value.isNegate() || value.isInverse() || value.isDivision()) {
@@ -164,35 +189,130 @@ class Printer {
    }
    if(flat && rows<=2048/columns && value[2].size()==rows*columns) {
     MathStructure literal;literal.clearMatrix();literal.resizeMatrix(rows,columns,MathStructure(0));
-    std::string text="[";bool changed=false;
+    std::string text="[";bool changed=columns>1;
     for(size_t row=0;row<rows;++row) {
      if(row)text+="; ";
      for(size_t column=0;column<columns;++column) {
       const MathStructure &entry=value[2][row*columns+column];
       literal.setElement(entry,row+1,column+1);
       Fragment rendered=render(entry,depth+1);changed=changed || rendered.text!=entry.print(options);
-      if(column)text+="  ";text+=rendered.text;
+      if(column)text+=", ";text+=rendered.text;
      }
     }
     return changed ? Fragment(text+"]") : fallback(literal);
    }
   }
+  if(name=="qfloorlog2" && value.size()==1)return Fragment("floor(log2("+render(value[0],depth+1).text+"))");
+  if(name=="qbitlength" && value.size()==1)return Fragment("bitlength("+render(value[0],depth+1).text+")");
+  if((name=="qresidues" || name=="qunitsmod") && value.size()==1)
+   return Fragment(std::string(name=="qresidues" ? "residues(" : "invertible_residues(")+render(value[0],depth+1).text+")");
+  if(name=="qrecoverphase" && value.size()==2)
+   return Fragment("recoverphase("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
+  if(name=="qintegergcd" && value.size()==2)
+   return Fragment("integergcd("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
+  if(name=="qresidue" && value.size()==2)
+   return Fragment(grouped(render(value[0],depth+1),40)+" pmod ("+render(value[1],depth+1).text+")",40);
+  if(name=="qestimate" && value.size()==2 && value[0].isVector() && value[0].size()) {
+   std::string text=render(value[0][0],depth+1).text;
+   for(size_t k=1;k<value[0].size();++k)text+=" = "+render(value[0][k],depth+1).text;
+   return Fragment(text+" ≈ "+render(value[1],depth+1).text,10);
+  }
+  if(name=="qscalarupdate" && value.size()==2 && value[0].isSymbolic())
+   return Fragment(value[0].symbol()+" ← "+render(value[1],depth+1).text);
+  if(name=="qcostparam" && value.size()==1 && value[0].isSymbolic())return Fragment(value[0].symbol());
+  if(name=="qinversefunction" && value.size()==1 && value[0].isSymbolic())
+   return Fragment(value[0].symbol()+"^(-1)",80);
+  if(name=="qnamedapplication" && value.size()==2 && value[0].isFunction() &&
+     value[0].function()->referenceName()=="qinversefunction" && value[0].size()==1 && value[0][0].isSymbolic())
+   return Fragment(render(value[0],depth+1).text+"("+render(value[1],depth+1).text+")");
+  if(name=="qnamedapplication" && value.size()==2 && value[0].isSymbolic()) {
+   const std::string &head=value[0].symbol();
+   const std::string arg=render(value[1],depth+1).text;
+   if((head=="f" || head=="g" || head=="h") && arg.size()==1 && std::isalpha((unsigned char)arg[0]))
+    return Fragment(head+"("+arg+")");
+  }
+  if(name=="qprobabilitycall" && value.size()==2)
+   return Fragment("p("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
+  if(name=="qbigorder" && value.size()==1)return Fragment("O("+render(value[0],depth+1).text+")");
+  if(name=="qcostcall" && value.size()==2 && value[0].isSymbolic()) {
+   const std::string &function=value[0].symbol();
+   std::vector<std::string> arguments;
+   if(value[1].isVector()) {
+    for(size_t i=0;i<value[1].size();++i)arguments.push_back(render(value[1][i],depth+1).text);
+   } else arguments.push_back(render(value[1],depth+1).text);
+   std::string text=function+"(";
+   for(size_t i=0;i<arguments.size();++i) {if(i)text+=", ";text+=arguments[i];}
+   text+=")";
+   return Fragment(function=="size" || quantumSizeApplication(function,arguments) ? text : "cost("+text+")");
+  }
+  if(name=="qindexedketset" && value.size()==4 && value[0].isSymbolic() && safeLabel(value[0].symbol()) &&
+     value[3].isVector() && value[3].size()%2==0) {
+   const std::string &prefix=value[0].symbol();
+   Fragment upper=render(value[2],depth+1);
+   std::string index=upper.precedence<100 ? "{"+upper.text+"}" : upper.text;
+   std::string text="\\{|"+prefix+render(value[1],depth+1).text+"⟩,\\ldots,|"+prefix+index+"⟩\\}";
+   for(size_t k=0;k<value[3].size();k+=2)
+    text="replace("+text+","+prefix+render(value[3][k],depth+1).text+","+render(value[3][k+1],depth+1).text+")";
+   return Fragment(text);
+  }
+  if(name=="qunitcircle" && !value.size())return Fragment("\\mathbb{T}");
+  if(name=="qcomplexplane" && !value.size())return Fragment("\\mathbb{C}");
   if(name=="qset" && value.size()==1) {
    // Formatting collapses a singleton vector; the enclosing descriptor keeps
    // its collection meaning even in this presentation-only tree.
-   if(!value[0].isVector())return Fragment("{"+render(value[0],depth+1).text+"}");
-   std::string text="{";
-   for(size_t k=0;k<value[0].size();++k) {if(k)text+=", ";text+=render(value[0][k],depth+1).text;}
-   return Fragment(text+"}");
+   auto displayMember=[&](const MathStructure &member) {
+    if(member.isFunction() && member.function()->referenceName()=="qoutcome" && member.size()==1 &&
+       member[0].isSymbolic() && member[0].symbol().find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")==std::string::npos)
+     return "\\text{"+member[0].symbol()+"}";
+    return render(member,depth+1).text;
+   };
+   if(!value[0].isVector())return Fragment("\\{"+displayMember(value[0])+"\\}");
+   std::string text="\\{";
+   for(size_t k=0;k<value[0].size();++k) {if(k)text+=", ";text+=displayMember(value[0][k]);}
+   return Fragment(text+"\\}");
+  }
+  if(name=="qstateaction" && value.size()==2)
+   return Fragment(render(value[0],depth+1).text+" ↦ "+render(value[1],depth+1).text,2);
+  if(name=="qdecimalmatch" && value.size()==4 && value[1].isNumber() &&
+     value[2].isInteger() && value[3].isInteger()) {
+   const Number &target=value[1].number();
+   std::string text;bool valid=!target.isApproximate();
+   for(unsigned k=0;k<2 && valid;++k) {
+    Number part=k ? target.imaginaryPart() : target.realPart();
+    const Number &places=value[k+2].number();
+    if(k && places==-1 && part.isZero())break;
+    if(places<0 || places>100) {valid=false;break;}
+    Number scaled(10);scaled.raise(places);scaled.multiply(part);
+    if(!scaled.isInteger()) {valid=false;break;}
+    if(k) {text+=part.isNegative() ? " - " : " + ";part.abs();}
+    PrintOptions decimal=options;decimal.base=10;decimal.min_exp=EXP_NONE;
+    decimal.number_fraction_format=FRACTION_DECIMAL;
+    decimal.use_min_decimals=decimal.use_max_decimals=true;
+    decimal.min_decimals=decimal.max_decimals=places.intValue();
+    text+=part.print(decimal);if(k)text+=" i";
+   }
+   if(valid)return Fragment(grouped(render(value[0],depth+1),6)+" ≈ "+text,5);
   }
   if(name=="qcompare" && value.size()==3 && value[2].isNumber() && value[2].number().isInteger() && value[2].number()>=0 && value[2].number()<=5) {
    const char *operators[]={" < "," > "," ≤ "," ≥ "," = "," ≠ "};
-   return Fragment(grouped(render(value[0],depth+1),6)+operators[value[2].number().intValue()]+grouped(render(value[1],depth+1),6),5);
+   auto side=[&](unsigned index) {
+    const MathStructure &term=value[index];
+    if(term.isFunction() && term.size()==2) {
+     const auto &op=term.function()->referenceName();
+     if(op=="qcomparisonzero" && term[0].equals(value[1-index]))return "0^"+grouped(render(term[1],depth+1),81);
+     if(op=="qcomparisonliteral" && term[0].equals(value[1-index]) && term[1].isSymbolic())return term[1].symbol();
+     if(op=="qnamedapplication" && term[0].isSymbolic() && safeLabel(term[0].symbol()))
+      return term[0].symbol()+"("+render(term[1],depth+1).text+")";
+    }
+    return grouped(render(term,depth+1),6);
+   };
+   return Fragment(side(0)+operators[value[2].number().intValue()]+side(1),5);
   }
-  if((name=="qindexedcolumn" && value.size()==3) || (name=="qindexedmatrix" && value.size()==5)) {
-   const bool matrix=name=="qindexedmatrix";
+  if(((name=="qindexedcolumn" || name=="qonebasedcolumn" || name=="qdescendingcolumn") && value.size()==3) || ((name=="qindexedmatrix" || name=="qsamplebitmatrix") && value.size()==5)) {
+   const bool samples=name=="qsamplebitmatrix";
+   const bool matrix=samples || name=="qindexedmatrix";
    std::string prefix=value[0].isSymbolic() ? value[0].symbol() : "";
-   bool safe=prefix.size()>1 && prefix.back()=='_';
+   bool safe=prefix.size()>1 && prefix.back()==(samples ? '^' : '_');
    for(size_t i=0;i+1<prefix.size();++i)if((unsigned char)prefix[i]<128 && !std::isalpha((unsigned char)prefix[i]))safe=false;
    std::string endpoints[2];int minima[2]={0,0};
    // Keep a bounded, re-enterable surface form. Complex endpoints or large
@@ -205,12 +325,26 @@ class Printer {
     if(endpoints[axis].empty())safe=false;
     for(unsigned char c:endpoints[axis])if(c<128 && !std::isalnum(c) && !std::isspace(c) && c!='+' && c!='-' && c!='*' && c!='/')safe=false;
    }
+   if(safe && samples && minima[0]>=1 && minima[1]==0) {
+    auto row=[&](const std::string &sample) {
+     std::string label=prefix+"("+sample+")_";
+     return label+"("+endpoints[1]+"), ⋯, "+label+"0";
+    };
+    std::string text="[";
+    for(int index=1;index<=minima[0];++index)text+=row(std::to_string(index))+"; ";
+    return Fragment(text+"⋮, ⋱, ⋮; "+row(endpoints[0])+"]");
+   }
    if(safe && !matrix) {
     std::string text="[";
-    for(int row=0;row<=minima[0];++row)text+=prefix+std::to_string(row)+"; ";
+    if(name=="qdescendingcolumn") {
+     text+=prefix+"("+endpoints[0]+"); ⋮";
+     for(int row=minima[0];row>=0;--row)text+="; "+prefix+std::to_string(row);
+     return Fragment(text+"]");
+    }
+    for(int row=name=="qonebasedcolumn" ? 1 : 0;row<=minima[0];++row)text+=prefix+std::to_string(row)+"; ";
     return Fragment(text+"⋮; "+prefix+"("+endpoints[0]+")]");
    }
-   if(safe) {
+   if(safe && !samples) {
     std::string text="[";int height=minima[0]+3,width=minima[1]+3;
     for(int row=0;row<height;++row) {
      if(row)text+=";\n ";
@@ -251,8 +385,96 @@ class Printer {
    return Fragment("bitstring("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
   if(name=="qbits" && value.size()==2)
    return Fragment("bits("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
+  if((name=="qspectralsum" && value.size()==2) || (name=="qspectralaction" && value.size()==3)) {
+   const auto &a=value[0],&b=value[1];
+   auto family=[](const MathStructure &v) {
+    return v.isFunction() && v.function()->referenceName()=="qindexedentries" && v.size()==4 &&
+     v[0].isSymbolic() && v[0].symbol().size()>1 && v[0].symbol().back()=='_' && v[3].size()==0;
+   };
+   if(family(a) && family(b) && a[1].equals(b[1]) && a[2].equals(b[2])) {
+    std::string index="k",probe;
+    if(value.size()==3) {
+     const auto &ket=value[2];
+     if(!ket.isFunction() || ket.size()!=1 || !ket[0].isSymbolic() || !safeLabel(ket[0].symbol()) ||
+        (ket.function()->referenceName()!="qnamedket" && ket.function()->referenceName()!="qketstate"))return fallback(value);
+     probe=ket[0].symbol();
+     if(probe.size()>=2 && probe.substr(probe.size()-2)=="_k")index="l";
+     probe+="\\rangle";
+    }
+    std::string state=b[0].symbol()+index;
+    return Fragment("\\sum_{"+index+"="+render(a[1],depth+1).text+"}^{"+render(a[2],depth+1).text+"} "+
+                    a[0].symbol()+index+" \\vert "+state+"\\rangle\\langle "+state+"\\vert"+(probe.empty() ? "" : " "+probe),20);
+   }
+  }
+  if(name=="qindexedlist" && value.size()==4 && value[0].isSymbolic() && value[1].isInteger() &&
+     safeLabel(value[0].symbol()) && value[3].size()%2==0 &&
+     (value[3].isVector() || (value[3].isFunction() && value[3].function()->referenceName()=="vector"))) {
+   std::string last=render(value[2],depth+1).text;
+   if(last.size()==1 && std::isalpha((unsigned char)last[0])) {
+    const std::string &prefix=value[0].symbol();
+    std::string text="("+prefix+render(value[1],depth+1).text+", …, "+prefix+last+")";
+    for(size_t k=0;k<value[3].size();k+=2)
+     text="replace("+text+","+prefix+render(value[3][k],depth+1).text+","+render(value[3][k+1],depth+1).text+")";
+    return Fragment(text);
+   }
+  }
+  if(((name=="qhalfopen" && value.size()==3) ||
+      (name=="qrealinterval" && value.size()==4 && (value[3].isOne() || value[3].isZero()))) &&
+     (value[2].isOne() || value[2].isZero())) {
+   bool left=value[2].isOne(),right=value.size()==4 ? value[3].isOne() : !left;
+   return Fragment(std::string(left ? "[" : "(")+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+(right ? "]" : ")"));
+  }
+  if(name=="qmember" && value.size()==2 && value[1].isFunction() &&
+     value[1].function()->referenceName()=="qindexrange" && value[1].size()==2)
+   return Fragment(render(value[0],depth+1).text+" ∈ indexrange("+render(value[1][0],depth+1).text+", "+render(value[1][1],depth+1).text+")",10);
   if(name=="qmember" && value.size()==2)
    return Fragment(render(value[0],depth+1).text+" ∈ "+render(value[1],depth+1).text,10);
+  if(name=="qcartesian" && value.size()==2)
+   return Fragment("("+render(value[0],depth+1).text+" × "+render(value[1],depth+1).text+")");
+  if(name=="qcartesianseries" && value.size()==2 && value[0].isFunction() &&
+     value[0].function()->referenceName()=="qindexedentries" && value[0].size()==4 &&
+     value[0][0].isSymbolic() && value[0][3].isVector() && !value[0][3].size()) {
+   const auto &family=value[0];
+   const std::string prefix=family[0].symbol();
+   bool reverse=value[1].isOne();
+   return Fragment("("+prefix+"{"+render(family[reverse ? 2 : 1],depth+1).text+"} × ⋯ × "+
+                        prefix+"{"+render(family[reverse ? 1 : 2],depth+1).text+"})");
+  }
+  if((name=="qjointprob" || name=="qconditionalprob") && value.size()==3 && value[0].isSymbolic()) {
+   const std::string &systems=value[0].symbol();
+   size_t comma=systems.find(',');
+   if(comma!=std::string::npos && comma>0 && comma+1<systems.size() && systems.find(',',comma+1)==std::string::npos) {
+    std::string row=systems.substr(0,comma),column=systems.substr(comma+1);
+    std::string a=render(value[1],depth+1).text,b=render(value[2],depth+1).text;
+    return Fragment(name=="qconditionalprob" ? "Pr("+column+" = "+b+" | "+row+" = "+a+")" :
+                    "Pr(("+row+", "+column+") = ("+a+", "+b+"))");
+   }
+  }
+  if(name=="qbasistransitions" && value.size()==3 && value[1].isNumber() && value[2].isNumber())
+   return Fragment(render(value[0],depth+1).text+"|"+render(value[1],depth+1).text+"⟩ = |"+render(value[2],depth+1).text+"⟩",10);
+  if(name=="qbasistransitions" && value.size()==3 && value[1].isVector() && value[2].isVector() &&
+     value[1].size() && value[1].size()==value[2].size()) {
+   std::string text,op=render(value[0],depth+1).text;
+   for(size_t k=0;k<value[1].size();++k) {
+    if(k)text+=", ";
+    text+=op+"|"+render(value[1][k],depth+1).text+"⟩ = |"+render(value[2][k],depth+1).text+"⟩";
+   }
+   return Fragment(text,10);
+  }
+  if(name=="qmatrixdimensions" && value.size()==2)
+   return Fragment(render(value[0],depth+1).text+" × "+render(value[1],depth+1).text);
+  if(name=="qbinarytail" && value.size()==2)
+   return Fragment("binarytail("+value[0].print(options)+","+render(value[1],depth+1).text+")");
+  if(name=="qbinaryfraction" && value.size()==3 && value[0].isVector()) {
+   std::string digits="vector(";
+   for(size_t k=0;k<value[0].size();++k) {
+    if(k)digits+=", ";
+    digits+=render(value[0][k],depth+1).text;
+   }
+   return Fragment("binaryfraction("+digits+"), "+render(value[1],depth+1).text+", "+render(value[2],depth+1).text+")");
+  }
+  if(name=="qbasiskets" && value.size()==1)return Fragment("basislist("+render(value[0],depth+1).text+")");
+  if(name=="qbasisketset" && value.size()==1)return Fragment("basisset("+render(value[0],depth+1).text+")");
   if(name=="qtuple" && value.size()==1 && value[0].isVector()) {
    std::string text="(";
    for(size_t k=0;k<value[0].size();++k) {if(k)text+=", ";text+=render(value[0][k],depth+1).text;}
@@ -261,16 +483,26 @@ class Printer {
   }
   if(name=="qcartesian" && value.size()==2)
    return Fragment("("+render(value[0],depth+1).text+") × ("+render(value[1],depth+1).text+")");
+  if(name=="qwordpower" && value.size()==2)
+   return Fragment("wordpower("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
   if(name=="qcartesianpower" && value.size()==2)
    return Fragment("("+render(value[0],depth+1).text+")^("+render(value[1],depth+1).text+") (Cartesian power; nonnegative integer count)");
   if(name=="qbitstrings" && value.size()==1)
    return Fragment("{0,1}^("+render(value[0],depth+1).text+") (nonnegative integer width)");
+  if(name=="qindexedfamily" && value.size()==2 && value[0].isSymbolic() && value[1].isInteger()) {
+   Number next=value[1].number();next+=1;
+   PrintOptions decimal;decimal.use_unicode_signs=false;decimal.min_exp=EXP_NONE;
+   const std::string &prefix=value[0].symbol();
+   return Fragment("{"+prefix+value[1].number().print(decimal)+", "+prefix+next.print(decimal)+", …}");
+  }
+  if(name=="qindexrange" && value.size()==2 && depth)
+   return Fragment("indexrange("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
   if(name=="qindexrange" && value.size()==2)
    return Fragment("{"+render(value[0],depth+1).text+", …, "+render(value[1],depth+1).text+"} (integer endpoints)");
   if((name=="qsetimage" || name=="qsetfilter") && value.size()==3) {
    Fragment domain=render(value[1],depth+1);std::string index=fresh();
    bindings.push_back({value[2],index});Fragment body=render(value[0],depth+1);bindings.pop_back();
-   return Fragment(name=="qsetimage" ? "{"+body.text+" : "+index+" ∈ "+domain.text+"}" : "{"+index+" ∈ "+domain.text+" : "+body.text+"}");
+   return Fragment(name=="qsetimage" ? "\\{"+body.text+" : "+index+" ∈ "+domain.text+"\\}" : "\\{"+index+" ∈ "+domain.text+" : "+body.text+"\\}");
   }
   if(name=="qsumset" && value.size()==3) {
    Fragment domain=render(value[1],depth+1);std::string index=fresh();
@@ -311,6 +543,20 @@ class Printer {
   }
   if(name=="qbars" && value.size()==1)
    return Fragment("|"+render(value[0],depth+1).text+"|");
+  if(name=="qgeometricsum" && value.size()==2)
+   return Fragment("geosum("+render(value[0],depth+1).text+", "+render(value[1],depth+1).text+")");
+  if(name=="qbitword" && value.size()==1) {
+   const auto &bits=value[0];
+   std::string text="bitword([";
+   if(bits.isVector() || (bits.isFunction() && (bits.function()->referenceName()=="horzcat" ||
+      bits.function()->referenceName()=="vector"))) {
+    for(size_t k=0;k<bits.size();++k) {
+     if(k)text+=", ";
+     text+=render(bits[k],depth+1).text;
+    }
+   } else text+=render(bits,depth+1).text;
+   return Fragment(text+"])");
+  }
   if((name=="qbitvalue" && value.size()==1) || ((name=="qbitxor" || name=="qbitdot") && value.size()==2)) {
    std::string text=name.substr(1)+"(";
    for(size_t i=0;i<value.size();++i) {if(i)text+=", ";text+=render(value[i],depth+1).text;}
@@ -366,6 +612,16 @@ class Printer {
    }
    return Fragment(text,10);
   }
+  if(name=="qcomputationalket" && value.size()==1 && value[0].isFunction() &&
+     value[0].function()->referenceName()=="qoplus" && value[0].size()==2) {
+   const MathStructure &op=value[0];
+   auto word=[&](const MathStructure &v) {
+    if(v.isFunction() && v.function()->referenceName()=="qnamedapplication" && v.size()==2 && v[0].isSymbolic())
+     return v[0].symbol()+"("+render(v[1],depth+1).text+")";
+    return render(v,depth+1).text;
+   };
+   return Fragment("|"+word(op[0])+" ⊕ "+word(op[1])+"⟩");
+  }
   if(name=="qcomputationalket" && value.size()==1)
    return Fragment("|"+render(value[0],depth+1).text+"⟩ (dimension unresolved)");
   if(name=="qtensorchain" && value.size()==2 && value[1].isVector() && value[1].size()>=2 && value[1].size()<=2048) {
@@ -374,6 +630,11 @@ class Printer {
     if(k)text+=" ";text+=grouped(render(value[1][k],depth+1),61);
    }
    return Fragment(text,30);
+  }
+  if(name=="qtensorpow" && value.size()==2 && value[1].isSymbolic() && safeLabel(value[1].symbol())) {
+   std::string base=render(value[0],depth+1).text;
+   if(base=="[1; 0]" || base=="[0; 1]")
+    return Fragment(std::string(base=="[1; 0]" ? "|0^" : "|1^")+value[1].symbol()+"⟩");
   }
   if(name=="qtensorpow" && value.size()==2)return Fragment(grouped(render(value[0],depth+1),81)+"^{⊗ "+render(value[1],depth+1).text+"}",80);
   // Keep the basis dimension explicit; treating this as an ordinary named ket
@@ -411,6 +672,20 @@ class Printer {
    if(left.kind==Bra && right.kind==Ket)return Fragment("⟨"+left.label+"|"+right.label+"⟩");
    if(left.kind==BraProduct && right.kind==Ket)return Fragment(left.text+" "+right.text);
    if(left.kind==Bra)return Fragment(left.text+" "+grouped(right,41),40,BraProduct);
+   // Juxtaposition with a row or column can become a tensor product once
+   // the left operand is bound. Keep that decision for the evaluator.
+   if(name=="qadjacent") {
+    const auto &operand=value[1];
+    bool vectorMatrix=operand.isMatrix() && (operand.columns()==1 || operand.rows()==1);
+    if(operand.isFunction() && operand.function()->referenceName()=="matrix" && operand.size()==3)
+     vectorMatrix=operand[0].isOne() || operand[1].isOne();
+    // A computed state beside another ket must remain a separate factor.
+    // Without grouping, consecutive Dirac kets can bind before the operator.
+    std::string rightType=operand.isFunction() ? operand.function()->referenceName() : "";
+    bool ketOperand=rightType=="qketstate" || rightType=="qnamedket" || rightType=="qindexedket" || rightType=="qbasis";
+    if(vectorMatrix || (ketOperand && (right.kind!=Ket || left.precedence==40)))
+     return Fragment("("+left.text+") ("+right.text+")",40);
+   }
    return Fragment(grouped(left,40)+(right.kind==Ket ? " " : " · ")+grouped(right,40),40);
   }
   return fallback(value);
@@ -418,7 +693,7 @@ class Printer {
  public:
  explicit Printer(const PrintOptions &print):options(print) {}
  std::string print(const MathStructure &value) {
-  if(value.isMatrix() || value.isNumber())return value.print(options);
+  if(value.isNumber() || (value.isMatrix() && value.columns()<=1))return value.print(options);
   if(!collect(value))return value.print(options);
   std::string text=render(value,0).text;
   return !lostBinding && text.size()<=131072 ? text : value.print(options);

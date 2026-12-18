@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "id": "qb022",
+  "route": "selected-cells/direct-native-execution",
+  "profile": "qiskit-aer-win-py312",
+  "source": {
+    "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_batch_jobs.ipynb",
+    "revision": "86787e1ba372facc224f925189755e69c479828b",
+    "sha256": "586ad421664e4fe76b172cdb80165efb55a8ec9a82bd2c648911a773e02e0c15",
+    "cells": [
+      {
+        "index": 0,
+        "type": "markdown",
+        "sha256": "f91f6ecacf3d5b265a979b378a565e43b2d4087d1e09b4a9d3d8e9c962571b20"
+      },
+      {
+        "index": 1,
+        "type": "code",
+        "sha256": "6631b59128e4a4f5d829eeb1bc270a53dce96c16ffaea63ebe9559bd09fa7235"
+      },
+      {
+        "index": 2,
+        "type": "code",
+        "sha256": "c437665f7b23d399b52db60ad31cf65537ae9202c367c88616fe721415d92fd9"
+      },
+      {
+        "index": 3,
+        "type": "code",
+        "sha256": "9967671eed6db21d8b129ea2b97d02166a40d0e9580e9afe945b3fbc8a79470c"
+      },
+      {
+        "index": 4,
+        "type": "markdown",
+        "sha256": "cdc566263ad28cd51f09a948e258a30b75ad050a06104bd609b26819f3f768cf"
+      },
+      {
+        "index": 5,
+        "type": "code",
+        "sha256": "1941698b9ffa8bc0e986ae3446b31ba8640382aa42f4f61cefad3466699c4b3d"
+      },
+      {
+        "index": 6,
+        "type": "markdown",
+        "sha256": "164a5aab67ce1c3f9baa3ba0a7b269e922a46fea7753ad112d7d63c447aaa89d"
+      },
+      {
+        "index": 7,
+        "type": "code",
+        "sha256": "e20782093a348814ba817aaff07a5280532b4f095bb848d7c02aa32086ddc7ed"
+      },
+      {
+        "index": 8,
+        "type": "markdown",
+        "sha256": "2eac578da51e68d9ad4e2b63856c496b1308f1532bcdbfface6e08de6446d07b"
+      }
+    ]
+  },
+  "selected_cells": [
+    5
+  ],
+  "code_cells": [
+    5
+  ],
+  "excluded_code_cells": {
+    "1": "Unpinned pip install; locked local profile used instead",
+    "2": "Displays installed SDK version",
+    "3": "Constructs QbraidProvider and queries remote Equal1 device",
+    "7": "Submits remote batch job"
+  },
+  "preamble": "from qiskit import QuantumCircuit",
+  "witness": {
+    "path": "witnesses/qb022.py",
+    "sha256": "94c15b4a39a8ad4e1ae0e73c7d4f677705621e6becb7181dfd94456ad26e25fe",
+    "hash_encoding": "UTF-8 with LF; authored witness only"
+  },
+  "required_images": [],
+  "required_text": {},
+  "acceptance_field": "accepted",
+  "output_artifacts": []
+}

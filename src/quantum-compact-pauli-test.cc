@@ -76,15 +76,103 @@ int main() {try {
    expected[9+3*y+x]="1";
    expected[9+3*((y+(!vertical ? 2:0))%3)+(x+(vertical ? 2:0))%3]="1";
   }
-  equal("qcompactsyndrome("+group+","+compact(18,(letter&1)?bit:0,(letter&2)?bit:0,letter==3?3:0)+")",vector(expected));
+  const std::string error=compact(18,(letter&1)?bit:0,(letter&2)?bit:0,letter==3?3:0);
+  equal("qcompactsyndrome("+group+","+error+")",vector(expected));
+  equal("qcompactcorrection("+group+","+vector(expected)+",1)",error);
  }
+ // Three independent Z checks uniquely locate X faults. Weight order,
+ // ties (X before Y), zero syndrome, and a redundant final check are observable.
+ const std::string checks3="vector([3,0,1,0],[3,0,2,0],[3,0,4,0])";
+ equal("qcompactcorrection("+checks3+",[0,0,0],0)",compact(3,0,0));
+ equal("qcompactcorrection("+checks3+",[1,0,1],3)",compact(3,5,0));
+ equal("qcompactcorrection("+checks3+",[1,1,1],3)",compact(3,7,0));
+ rejects("qcompactcorrection("+checks3+",[1,1,1],2)");
+ rejects("qcompactcorrection("+checks3+",[0,2,0],1)");
+ rejects("qcompactcorrection("+checks3+",[0,0],1)");
+ rejects("qcompactcorrection("+checks3+",[0,0,0],4)");
+ rejects("qcompactcorrection(vector([1,0,1,0],[1,0,1,0]),[0,1],1)");
+ equal(translateQuantum("compact_correction(vector(compact_pauli(ZZI),compact_pauli(IZZ)),[1,1],1)"),compact(3,2,0));
+ equal("qcompactcorrection(vector([4,3,0,0],[4,0,3,0],[4,12,0,0],[4,0,12,0]),[1,1,1,1],2)",compact(4,5,5,2));
+ std::vector<std::string> many(64,compact(1,0,0)), last(64,"0");
+ const std::string repetition="vector([3,0,6,0],[3,0,3,0])";
+ for(unsigned word=0;word<4;++word) {
+  const unsigned masks[]={0,1,4,2};
+  equal("qcompactcorrection("+repetition+",qbitlabel("+std::to_string(word)+",2),1)",compact(3,masks[word],0));
+ }
+ rejects("qcompactcorrection("+repetition+",qbitlabel(1,3),1)");
+ many.back()=compact(1,0,1);last.back()="1";
+ equal("qcompactcorrection("+vector(many)+",qbitlabel(1,64),1)",compact(1,1,0));
+ std::vector<std::string> first=many;
+ std::swap(first.front(),first.back());
+ equal("qcompactcorrection("+vector(first)+",qbitlabel(2^63,64),1)",compact(1,1,0));
+ equal("qcompactcorrection("+vector(many)+","+vector(last)+",1)",compact(1,1,0));
+ // Nine colored faces generate both types of check in IBM-064's 19-qubit code.
+ std::vector<std::string> color;
+ for(unsigned face:{2484u,45568u,475136u,4968u,84096u,23u,186624u,9792u,46u}) {
+  color.push_back(compact(19,face,0));
+  color.push_back(compact(19,0,face));
+ }
+ rejects("qcompactdistance("+vector(color)+",4)");
+ equal("qcompactdistance("+vector(color)+",5)","5");
+ equal("qcompactdistance("+vector(color)+",25)","5");
+ rejects("qcompactdistance("+vector(color)+",26)");
+ // Mixed five-qubit generators. The last independent syndrome bit is bit 63.
+ std::vector<std::string> perfect(64,compact(5,0,0));
+ perfect[0]=compact(5,18,12);
+ perfect[1]=compact(5,9,6);
+ perfect[2]=compact(5,20,3);
+ perfect[63]=compact(5,10,17);
+ equal("qcompactdistance("+vector(perfect)+",5)","3");
+ rejects("qcompactdistance("+vector(perfect)+",2)");
+ equal("qcompactdistance(vector([1,0,0,0]),4)","1");
  unsigned zh=0,zv=0,xh=0,xv=0;
  for(unsigned q=0;q<3;++q) {zh|=edge(q,0);zv|=edge(0,q,true);xh|=edge(0,q);xv|=edge(q,0,true);}
  std::vector<std::string> loops={compact(18,0,zh),compact(18,0,zv),compact(18,xh,0),compact(18,xv,0)};
  for(const auto &loop:loops)for(const auto &g:all)equal("qcompactcommutes("+loop+","+g+")","1");
  for(unsigned a=0;a<4;++a)for(unsigned b=0;b<4;++b)
   equal("qcompactcommutes("+loops[a]+","+loops[b]+")",((a+2)%4==b)?"0":"1");
- for(const auto &bad:{"qcompactpauli(0,0,0,0)","qcompactpauli(26,0,0,0)","qcompactpauli(18,262144,0,0)","qcompactpauli(18,0,0,4)","qcompactpauli(18,0,0,1/2)","qcompactrank(vector([1,1,0,0],[1,0,1,0]))","qcompactrank(vector([1,0,0,2]))","qcompactrank(vector([1,0,0,1]))","qcompactrank(vector([1,1,0,0],[1,1,0,2]))","qcompactmultiply([1,0,0,0],[2,0,0,0])","qcompactdistance(vector([1,0,0,0]),4)","qcompactdistance(vector([1,0,1,0]),3)"})rejects(bad);
+ for(const auto &bad:{"qcompactpauli(0,0,0,0)","qcompactpauli(26,0,0,0)","qcompactpauli(18,262144,0,0)","qcompactpauli(18,0,0,4)","qcompactpauli(18,0,0,1/2)","qcompactrank(vector([1,1,0,0],[1,0,1,0]))","qcompactrank(vector([1,0,0,2]))","qcompactrank(vector([1,0,0,1]))","qcompactrank(vector([1,1,0,0],[1,1,0,2]))","qcompactmultiply([1,0,0,0],[2,0,0,0])","qcompactdistance(vector([1,0,0,0]),0)","qcompactdistance(vector([1,0,1,0]),3)","qcompactlogicals(vector([1,0,1,0]))","qcompactisstabilizer(vector([1,0,1,0]),[2,0,0,0])"})rejects(bad);
+ // Compact stabilizer membership and symplectic logical-pair generation (DEV-11).
+ auto checkLogicals=[&](const std::string &gexpr,unsigned qubits,unsigned logicals,const std::string &genCheck) {
+  std::string lexpr="qcompactlogicals("+gexpr+")";
+  MathStructure out=calculator.calculate(lexpr,eo);
+  if(!out.isMatrix() || out.rows()!=2*logicals || out.columns()!=4)throw std::runtime_error("Unexpected logical pair shape");
+  ++checks;
+  for(unsigned i=0;i<logicals;++i) {
+   std::string xi="row("+lexpr+","+std::to_string(2*i+1)+")", zi="row("+lexpr+","+std::to_string(2*i+2)+")";
+   equal("qcompactmultiply("+xi+","+xi+")",compact(qubits,0,0,0));
+   equal("qcompactmultiply("+zi+","+zi+")",compact(qubits,0,0,0));
+   equal("qcompactisstabilizer("+gexpr+","+xi+")","0");
+   equal("qcompactisstabilizer("+gexpr+","+zi+")","0");
+   equal("qcompactcommutes("+xi+","+genCheck+")","1");
+   equal("qcompactcommutes("+zi+","+genCheck+")","1");
+   for(unsigned j=0;j<logicals;++j) {
+    std::string xj="row("+lexpr+","+std::to_string(2*j+1)+")", zj="row("+lexpr+","+std::to_string(2*j+2)+")";
+    equal("qcompactcommutes("+xi+","+xj+")","1");
+    equal("qcompactcommutes("+zi+","+zj+")","1");
+    equal("qcompactcommutes("+xi+","+zj+")",i==j ? "0" : "1");
+   }
+  }
+ };
+ // 3-qubit repetition code [[3,1,1]], 5-qubit code [[5,1,3]], 7-qubit Steane [[7,1,3]], 18-qubit toric [[18,2,3]], 19-qubit color [[19,1,5]].
+ checkLogicals(repetition,3,1,compact(3,0,6));
+ equal("qcompactisstabilizer("+repetition+","+compact(3,0,5)+")","1");
+ equal("qcompactisstabilizer("+repetition+","+compact(3,0,5,2)+")","0");
+ equal("qcompactisstabilizer("+repetition+","+compact(3,1,0)+")","0");
+ equal(translateQuantum("compact_is_stabilizer(vector(compact_pauli(ZZI),compact_pauli(IZZ)),compact_multiply(compact_pauli(ZII),compact_pauli(ZZI)))"),"0");
+ equal("qcompactisstabilizer("+repetition+",qcompactmultiply("+compact(3,4,0)+",qcompactcorrection("+repetition+",qcompactsyndrome("+repetition+","+compact(3,4,0)+"),1)))","1");
+ equal("qcompactisstabilizer("+repetition+",qcompactmultiply("+compact(3,3,0)+",qcompactcorrection("+repetition+",qcompactsyndrome("+repetition+","+compact(3,3,0)+"),1)))","0");
+ checkLogicals("vector("+perfect[0]+","+perfect[1]+","+perfect[2]+","+perfect[63]+")",5,1,perfect[0]);
+ std::vector<std::string> steane={compact(7,120,0),compact(7,102,0),compact(7,85,0),compact(7,0,120),compact(7,0,102),compact(7,0,85)};
+ checkLogicals(vector(steane),7,1,steane[0]);
+ checkLogicals(group,18,2,all[0]);
+ for(const auto &l:loops)equal("qcompactisstabilizer("+group+","+l+")","0");
+ equal("qcompactisstabilizer("+group+","+all[0]+")","1");
+ equal("qcompactisstabilizer("+group+",qcompactmultiply("+all[0]+","+all[1]+"))","1");
+ checkLogicals(vector(color),19,1,color[0]);
+ MathStructure natLog=calculator.calculate(translateQuantum("compact_logicals(vector(compact_pauli(ZZI),compact_pauli(IZZ)))"),eo);
+ if(!natLog.isMatrix() || natLog.rows()!=2 || natLog.columns()!=4)throw std::runtime_error("compact_logicals alias failed");
+ ++checks;
  equal(compact(25,33554431,33554431,3),"[25,33554431,33554431,3]");
  std::cout<<"PASS: "<<checks<<" compact Pauli checks\n";return 0;
 }catch(const std::exception &e) {std::cerr<<e.what()<<'\n';return 1;}}

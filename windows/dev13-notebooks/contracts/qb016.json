@@ -1,0 +1,116 @@
+{
+  "version": 2,
+  "id": "qb016",
+  "route": "selected-cells/direct-native-execution",
+  "profile": "qir-win-py312",
+  "source": {
+    "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/qbraid_qir_sim_batch_jobs.ipynb",
+    "revision": "86787e1ba372facc224f925189755e69c479828b",
+    "sha256": "b98d5095d707a0e19ec063a59bc0bff02aa75c134ef814406552d4c8b840a7f5",
+    "cells": [
+      {
+        "index": 0,
+        "type": "markdown",
+        "sha256": "7fb53082ba027bcdf0e72325d69562a6b06505ec5e6cbc1508b55524eff37215"
+      },
+      {
+        "index": 1,
+        "type": "code",
+        "sha256": "d9c1674417bd9803348c08e73bead64fbe038a441fe0a178cbad5187f3d0594b"
+      },
+      {
+        "index": 2,
+        "type": "code",
+        "sha256": "4e425d1ca48edd4dc797377aaf3ac3722883cd48e23837bc21562ea19acc7184"
+      },
+      {
+        "index": 3,
+        "type": "code",
+        "sha256": "2b39b0314f1ed4c52479021904393c4136a2846607276ab98ff795f19e8748b7"
+      },
+      {
+        "index": 4,
+        "type": "code",
+        "sha256": "0a5e88561c252468e8cbef54fc3432f6aa8bdc54d8cc630c2a6fcafc4a413312"
+      },
+      {
+        "index": 5,
+        "type": "code",
+        "sha256": "2b7ac783e59aa32f4a79bf6e295f3a5cfb204999691e6606d1961a715ec70ff2"
+      },
+      {
+        "index": 6,
+        "type": "code",
+        "sha256": "19f39e3e43e5dccf4ad943ec4fe78fc0b8cb91f13dfe213ca30b7c4c50ff7878"
+      },
+      {
+        "index": 7,
+        "type": "markdown",
+        "sha256": "015d389d85fc308e795bc773ce5c6b9cc8e1bdf5ba4f73afa21959f86f61bbb7"
+      },
+      {
+        "index": 8,
+        "type": "code",
+        "sha256": "200b9d02160c7c9dff7f1b1db3b57110edc4c9817ebd6dd21519782259e6106d"
+      },
+      {
+        "index": 9,
+        "type": "markdown",
+        "sha256": "6b70f9fa815624a41b404674c29e567d23123488086816e5385806e5fcc189d8"
+      },
+      {
+        "index": 10,
+        "type": "code",
+        "sha256": "29f65cf98203428e816ec1337dd43d2be05ee081d5afd04fe3ecc684c2fca681"
+      },
+      {
+        "index": 11,
+        "type": "code",
+        "sha256": "ad1ed9b28f3371ded5c7c7e79b356f7e39f3285445ace5a172828adca546240d"
+      },
+      {
+        "index": 12,
+        "type": "code",
+        "sha256": "b13aa4fad830500fbb00715a3a9a2461c83ee90dc406a677d6de4f8c1b0802d2"
+      },
+      {
+        "index": 13,
+        "type": "code",
+        "sha256": "91ef63b82a8b452d6797f4b69c92e9cb43541013b5c04e26a21ab6a451dafedd"
+      },
+      {
+        "index": 14,
+        "type": "markdown",
+        "sha256": "2eac578da51e68d9ad4e2b63856c496b1308f1532bcdbfface6e08de6446d07b"
+      }
+    ]
+  },
+  "selected_cells": [
+    8
+  ],
+  "code_cells": [
+    8
+  ],
+  "excluded_code_cells": {
+    "1": "Loads runtime provider classes; remote device lookup follows in excluded cells",
+    "2": "Requires qBraid API key authentication",
+    "3": "Queries remote device status",
+    "4": "Reads remote device program spec",
+    "5": "Prints local registry lookup",
+    "6": "Draws remote device conversion graph",
+    "10": "Submits batch jobs to remote qbraid:qbraid:sim:qir-sv",
+    "11": "Polls remote batch job statuses",
+    "12": "Fetches remote job results",
+    "13": "Plots remote job histogram"
+  },
+  "preamble": null,
+  "witness": {
+    "path": "witnesses/qb016.py",
+    "sha256": "56124e12ae1401ac581d3fea9120d66a4686543f9863c138550ad1ce53068d7a",
+    "hash_encoding": "UTF-8 with LF; authored witness only"
+  },
+  "required_images": [],
+  "required_text": {},
+  "acceptance_field": "accepted",
+  "output_artifacts": []
+}

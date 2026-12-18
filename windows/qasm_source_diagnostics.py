@@ -1,9 +1,12 @@
 """Original-file diagnostics for the pinned, single-request compiler process."""
+from contextlib import contextmanager
+
 import logging
 import re
 
 from antlr4.error.Errors import RecognitionException
 from openqasm3.parser import QASM3ParsingError
+from pyqasm.exceptions import ValidationError
 
 from qasm_source_bundle import SourceError
 
@@ -23,6 +26,23 @@ class LocatedError(ValueError):
 def error_at(node, message):
     # Keep str(error) unchanged for stdin-only clients.
     return LocatedError(message, getattr(node, "span", None))
+
+
+def copy_span(node, original):
+    """Attribute a synthesized node only to the AST node it replaces."""
+    node.span = getattr(original, "span", None)
+    return node
+
+
+@contextmanager
+def diagnostic_context(node):
+    """Locate adapter ValueErrors without replacing an already located failure."""
+    try:
+        yield
+    except LocatedError:
+        raise
+    except ValueError as error:
+        raise error_at(node, str(error)) from error
 
 
 def _parser_location(error):
@@ -112,6 +132,13 @@ def compile_source(bundle, convert, **options):
             line, column, detail = parser
             label = _label(bundle, line, column)
             message = detail
+        elif isinstance(error, ValidationError):
+            # PyQASM appends repr(operation) to its gate-modifier errors. The
+            # AST contains expanded coordinates and duplicates the logged gate.
+            reason, _, operation = message.partition(" in gate operation ")
+            if reason.startswith(("Power modifier", "Controlled modifier")) and operation.startswith(
+                    ("QuantumGate(span=", "QuantumPhase(span=")):
+                message = reason + "."
         raise SourceError(f"{label or bundle.entry}: {message or 'OpenQASM compilation failed.'}") from error
     finally:
         logger.removeFilter(locations)

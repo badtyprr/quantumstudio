@@ -2,6 +2,7 @@
 #include "Calculator.h"
 #include "Function.h"
 #include "QuantumEigensystem.h"
+#include "QuantumNotation.h"
 #include <cmath>
 #include <complex>
 #include <iostream>
@@ -107,5 +108,67 @@ int main() {try {
  MathStructure oversized;oversized.clearMatrix();oversized.resizeMatrix(65,65,m_zero);
  MathStructure args;args.clearVector();args.addChild(oversized);MathStructure out;
  require(calculator.getFunction("qheigenvalues")->calculate(out,args,eo)==0,"Dimension limit bypassed");
+ // Generalized Hermitian eigensolver (DEV-12): full-rank IBM-092 cell-50 Krylov and regularized rank-deficient problems.
+ auto genCheck=[&](const std::string &hExpr,const std::string &sExpr,const std::vector<double> &expected,double tol=-1,double checkTol=2e-8) {
+  MathStructure hMat=literal(hExpr.c_str()),sMat=literal(sExpr.c_str());
+  const size_t n=hMat.rows(),m=expected.size();
+  MathStructure valArgs,vecArgs;
+  valArgs.clearVector();valArgs.addChild(hMat);valArgs.addChild(sMat);
+  vecArgs.clearVector();vecArgs.addChild(hMat);vecArgs.addChild(sMat);
+  if(tol>0) {
+   Number numTol;numTol.setFloat(tol);
+   valArgs.addChild(MathStructure(numTol));
+   vecArgs.addChild(MathStructure(numTol));
+  }
+  MathStructure gVals,gVecs;
+  require(calculator.getFunction(tol>0 ? "qhgeigenvaluesreg" : "qhgeigenvalues")->calculate(gVals,valArgs,eo)==1,"Generalized eigenvalues failed");
+  require(calculator.getFunction(tol>0 ? "qhgeigenvectorsreg" : "qhgeigenvectors")->calculate(gVecs,vecArgs,eo)==1,"Generalized eigenvectors failed");
+  require(gVals.isMatrix() && gVals.rows()==m && gVals.columns()==1,"Generalized value dimensions");
+  require(gVecs.isMatrix() && gVecs.rows()==n && gVecs.columns()==m,"Generalized vector dimensions");
+  require(gVals.isApproximate() && gVecs.isApproximate(),"Generalized result must be approximate");
+  for(size_t j=1;j<=m;++j) {
+   Complex lambda=number(*gVals.getElement(j,1));
+   close(lambda,expected[j-1],checkTol);
+   for(size_t k=1;k<=m;++k) {
+    Complex dot=0;
+    for(size_t r=1;r<=n;++r) {
+     Complex sc=0;for(size_t c=1;c<=n;++c)sc+=number(*sMat.getElement(r,c))*number(*gVecs.getElement(c,k));
+     dot+=std::conj(number(*gVecs.getElement(r,j)))*sc;
+    }
+    close(dot,j==k ? 1 : 0,checkTol);
+   }
+  }
+ };
+ // Wait — check exact Krylov K=[v, Av, A^2 v] where A=[4,-1,0;-1,4,-1;0,-1,4], v=(1,0,0), K=[1,4,17;0,-1,-8;0,0,1].
+ {
+  MathStructure krylovNat=calculator.calculate(translateQuantum("hgeigenvalues(transpose([1,4,17;0,-1,-8;0,0,1])*[4,-1,0;-1,4,-1;0,-1,4]*[1,4,17;0,-1,-8;0,0,1],transpose([1,4,17;0,-1,-8;0,0,1])*[1,4,17;0,-1,-8;0,0,1])"),eo);
+  require(krylovNat.isMatrix() && krylovNat.rows()==3 && krylovNat.columns()==1,"Krylov natural syntax failed");
+  close(number(*krylovNat.getElement(1,1)),4-std::sqrt(2.0),1e-6);
+  close(number(*krylovNat.getElement(2,1)),4.0,1e-6);
+  close(number(*krylovNat.getElement(3,1)),4+std::sqrt(2.0),1e-6);
+  MathStructure vecKrylov=calculator.calculate(translateQuantum("hgeigenvectors(transpose([1,4,17;0,-1,-8;0,0,1])*[4,-1,0;-1,4,-1;0,-1,4]*[1,4,17;0,-1,-8;0,0,1],transpose([1,4,17;0,-1,-8;0,0,1])*[1,4,17;0,-1,-8;0,0,1])"),eo);
+  require(vecKrylov.isMatrix() && vecKrylov.rows()==3 && vecKrylov.columns()==3,"Krylov eigenvectors failed");
+ }
+ // Complex Hermitian (H, S): det(S)=3, det(H)=4, trace(S^-1 H)=4 -> 2 +- 2*sqrt(2/3).
+ genCheck("[2,1+i;1-i,3]","[2,-i;i,2]",{2.0-2.0*std::sqrt(2.0/3.0),2.0+2.0*std::sqrt(2.0/3.0)},-1,1e-9);
+ // Rank-deficient 3x3 overlap S = K^T K with K = [1,0,1;0,1,1;0,0,0] on H = K^T diag(2,5,9) K -> eigenvalues [2, 5].
+ genCheck("[2,0,2;0,5,5;2,5,7]","[1,0,1;0,1,1;1,1,2]",{2.0,5.0},1e-8,1e-9);
+ // Singleton 1x1 matrix preservation (both MathStructure API and quantum: translator).
+ for(const char *name:{"qhgeigenvalues","qhgeigenvectors"}) {
+  MathStructure h1=complexMatrix({6},1),s1=complexMatrix({2},1);
+  MathStructure evaluated(calculator.getFunction(name),&h1,&s1,NULL);evaluated.eval(eo);
+  require(evaluated.isMatrix() && evaluated.rows()==1 && evaluated.columns()==1,"Generalized singleton collapsed");
+ }
+ for(const char *expr:{"hgeigenvalues(matrix(1,1,[6]),matrix(1,1,[2]))","hgeigenvectors(matrix(1,1,[6]),matrix(1,1,[2]))"}) {
+  MathStructure single=calculator.calculate(translateQuantum(expr),eo);
+  require(single.isMatrix() && single.rows()==1 && single.columns()==1,"Translated generalized singleton collapsed");
+ }
+ // Rejections for singular S, indefinite S, mismatched sizes, invalid regularization threshold.
+ for(const char *bad:{"qhgeigenvalues([1,0;0,1],[1,0;0,0])","qhgeigenvalues([1,0;0,1],[1,0;0,-1])","qhgeigenvaluesreg([1,0;0,1],[1,0;0,-1],1e-6)","qhgeigenvalues([1,0;0,1],[1])","qhgeigenvaluesreg([1,0;0,1],[1,0;0,1],0)","qhgeigenvaluesreg([1,0;0,1],[1,0;0,1],1)","qhgeigenvaluesreg([1,0;0,1],[1,0;0,1],inf)"}) {
+  while(calculator.message())calculator.nextMessage();
+  calculator.calculate(bad,eo);
+  bool error=false;while(calculator.message()){if(calculator.message()->type()==MESSAGE_ERROR)error=true;calculator.nextMessage();}
+  require(error,"Invalid generalized eigensystem accepted");
+ }
  std::cout<<checks<<" Hermitian eigensystem checks passed\n";return 0;
  } catch(const std::exception &error){std::cerr<<error.what()<<'\n';return 1;}}

@@ -79,10 +79,17 @@ Selected printed symbolic results can be pasted back into quantum input, includi
 The [IBM phase-estimation procedure](https://quantum.cloud.ibm.com/learning/en/courses/fundamentals-of-quantum-algorithms/phase-estimation-and-factoring/phase-estimation-procedure) motivates these regression cases:
 
 - Subscripted summation indices such as `a_0`, including nested binders and reused index names. See `src/quantum-parser-integration-test.cc`.
+- TeX limits accept a single-letter approach variable. Use `\lim_{x\to0}{\frac{\sin{x}}{x}}` for a two-sided limit, or append `^+` or `^-` to the approach point for a one-sided limit. Braces delimit a compound body. Without braces, the limit applies to the following multiplicative term. The calculator's limit evaluator also accepts matrix expressions and infinite approach points.
 - Unbraced finite sums and products use multiplicative-term scope. For example, `\sum_{k=0}^{2} k+1` gives 4, while grouping `(k+1)` gives 6. Nested phase-estimation sums are covered by the integration tests.
 - Finite sums with unresolved endpoints stay symbolic as `qsum` expressions. For example, `\sum_{k=0}^{N-1}{k}` is retained, and `replace(\sum_{k=0}^{N-1}{k},N,4)` evaluates to 6. Once numerical, bounds must be ascending integers; nested indices retain their scope. This does not yet derive general closed-form sums or support infinite ranges.
 - Space-separated computational bits such as `|a_1 a_0>`: with phase parameter 1/4, the tested intermediate state after the first controlled operation is `[1;i;1;i]/2`. Each bit must evaluate to 0 or 1.
+- Open-ended circuit families such as `\{C_1,C_2,C_3,\ldots\}` retain the sequence of circuit names. Use `familyat(family,n)` with a concrete subscript, or substitute one later. For example, index 12 returns `C_12`. The explicit subscripts must be consecutive and use the same name.
+- A trial-divisor list such as `2,\ldots,\sqrt{N}` enumerates integers from 2 through the floor of the square root. For 15 it gives {2, 3}, for 16 it includes 4, and for 3 it is empty. A symbolic bound can be copied and assigned later. Finite ranges support up to 1,024 entries.
+- `basisset(N)` is the set of computational basis vectors in dimension N. Paste `$\{\vert 0\rangle,\ldots,\vert N-1\rangle\}$` for the same set. For example, `cardinality(basisset(15))` is 15 and `basis(0,16) ∈ basisset(15)` is false. For qubit words, matching endpoint widths set the dimension. `$\{\vert 00\rangle,\ldots,\vert 11\rangle\}$` contains four states.
+- An explicit modular congruence compares both residues. For example, `$3 \cdot 5 \equiv 1\;(\textrm{mod }7)$` gives 1, and `$-2\equiv4\pmod{7}$` gives 0. A symbolic modulus is supported in expressions such as `$a^r\equiv1\pmod{N}$`. Include the modulus in the same expression.
+- Modular powers such as `N^K\hspace{1mm} (\text{mod }M)` preserve all three operands. With integer base, nonnegative integer exponent and positive integer modulus, evaluation uses modular exponentiation. For example, `23^5 pmod (17)` gives 7.
 - TeX matrix row spacing such as `\\[1mm]`: the spacing is ignored, and the lesson's four-dimensional Fourier matrix is checked against `qfourier(4)`.
+- A TeX percentage scales its operand by one hundredth. For example, `40\%` gives 2/5 and `1/(25\%)` gives 4.
 - The probability `|⟨101|(H⊗H⊗H)|000⟩|^2` equals 1/8. The packaged keyboard check verifies that Enter displays 0.125 once without inserting a newline.
 
 These are selected finite examples, not certification of the entire phase-estimation lesson. In particular, source formulas can rely on implicit dimensions, named states, or mathematical definitions supplied earlier in the text.
@@ -198,6 +205,18 @@ In quantum mode, `sin`, `cos` and `tan` take radians, regardless of the ordinary
 
 Other superscripts apply to the function result: `\sin^2(pi/6)` gives `1/4`, and `\sin^{-2}(pi/6)` gives `4`. The inverse interpretation applies to the literal exponent `-1`; write `(\sin(x))^{-1}` for a reciprocal. Powered functions require a parenthesized or braced argument, optionally with TeX delimiter-sizing commands such as `\left` or `\biggl`. Unbraced powered-function arguments remain unfinished.
 
+## Computational cost
+
+In Quantum mode, `O(expression)` denotes an asymptotic upper bound as the input size grows. For univariate polynomials with exact rational coefficients and eventually nonnegative values, comparison uses the leading degrees. For example, `17 n^3 - 257 n^2 + 65537 = O(n^3)` returns one, and `n^4 = O(n^3)` returns zero. A bound that cannot be decided stays symbolic. A copied `g(n,m) = O(h(n,m))` retains the two arguments of each cost function.
+
+A single-letter function of the size variables `n`, `m` and `k` retains its argument list, even when entered alone. For example, substituting 3 and 7 in `g(n,m)` keeps the application `g(3,7)`. Use explicit multiplication for a scalar product such as `g*n`. An explicit scalar or binary-function graph assigned to the name also resolves the application. The input-size letters themselves retain their use in products such as `n(n-1)`.
+
+In `t(n) = size(C_n)`, `size` denotes the gate count for the chosen implementation of the circuit. Both sides stay symbolic until assigned. The lesson's four-bit adder has size 73 when XOR is expanded into elementary gates and size 31 when XOR is an elementary gate.
+
+For polynomials in two or three positive integer input sizes (`n`, `m`, `k`) with nonnegative rational coefficients, the comparison checks every way the sizes can grow. For example, `n*m = O(n^2+m^2)` is true because twice the product is at most the sum of the squares. Conversely, `n^2 = O(n*m)` is false because `m` can stay at one while `n` grows. Multivariable costs involving unresolved functions, symbolic exponents or mixed-sign coefficients can remain symbolic.
+
+The bound supplies a cost context on both sides of the equation. In that context, `n`, `m` and `k` denote input sizes, `c` is a free coefficient, and `lg` denotes the binary digit count defined in the computational-cost lesson. Its TeX spelling `\operatorname{lg}(N)` and the keyboard form `bitlength(N)` return 1 at zero and 5 at 16. An explicit binary logarithm, `\log_2(16)`, returns 4. For a separate assertion that relies on those conventions, use `cost(expression)`. Quantum mode also treats a direct ordering comparison between `c` and zero as a sign condition on a free coefficient. For example, `replace((c > 0),c,-1)` returns zero. The standalone witness `g(n,m) <= c*h(n,m)` supplies the same context when the two formal calls have matching size arguments. The reversed inequality `c*h(n,m) >= g(n,m)` also works. Substituting 7, 3 and 2 for the two costs and the coefficient gives false. Substituting 6, 3 and 2 gives true.
+
 ## Quantum addition and subtraction
 
 In quantum mode, addition and subtraction require matching matrix dimensions. A ket cannot be added to an operator, and a row vector cannot be added to a column vector by broadcasting. Nonzero scalar additions to matrices also reject: write an explicit identity or constant matrix for the intended operation. Scalar zero remains an additive identity, and ordinary symbolic scalar arithmetic is preserved. These checks apply to the quantum notation parser; ordinary libqalculate expressions retain their existing behavior. Unresolved non-scalar expressions remain deferred until their dimensions can be evaluated.
@@ -211,6 +230,25 @@ Finite membership uses `x ∈ S` or `x \in S`, with `∉` / `\notin` for nonmemb
 A named nonempty collection of binary-string labels can be used as a set ket, following the uniform-state convention in [IBM's Grover analysis](https://quantum.cloud.ibm.com/learning/en/courses/fundamentals-of-quantum-algorithms/grover-algorithm/analysis). `|S>` normalizes the sum of the distinct basis states in `S`; `<S|` is its adjoint. The function spelling is `qketstate(S)`. For example, `qketstate(vector(bitstring(0,2),bitstring(3,2),bitstring(0,2)))` gives `[1;0;0;1]/sqrt(2)`. Repeated labels do not increase amplitudes. All labels must have the same width, and the collection is limited to 1024 entries. Empty sets and mixed-width sets reject. Existing column-vector kets retain their amplitudes. Arbitrary symbolic alphabets and sets of nonbinary labels remain unfinished.
 
 The explicit binary Cartesian domain `\{0,1\}^n` enumerates bit strings of width `n`, preserving leading zeros. Widths must evaluate to integers from 0 through 10; width zero contains the empty string. `bitstrings(n)` is the function spelling. These domains work in finite sums: `\sum_{x\in\{0,1\}^2}{|x>}` yields `[1;1;1;1]`, and the corresponding sum of `|x><x|` is `identity(4)`. A typed label supplies its own ket dimension. Reversing or repeating the alphabet's entries does not change the domain.
+
+For a finite binary function graph, `f(x)` applies the function and `f^(-1)(x)` looks up the unique preimage. The inverse graph reverses every input-output pair and checks that the mapping is one-to-one, including bit-string widths. When `f` is assigned a scalar, the same notation supports multiplication and its reciprocal.
+
+Select **Matrix dimensions** to read `N × N` or `$N\times N$` as row and column counts. For example, `3 × 4` describes three rows and four columns. Counts can be positive integers or symbolic expressions. Copied dimensions retain their order and accept later substitutions. The worker accepts the same inputs with the `quantum:dimensions:` prefix.
+
+Use `\mathbb{T}` for the complex unit circle and `\mathbb{C}` for the complex plane. For example, `(3+4i)/5 ∈ \mathbb{T}` returns 1. Plain `T` denotes the quantum gate. For a lesson that calls the circle `S^1`, select **Set notation** before calculating. The worker accepts the same convention with `quantum:sets:` before the expression. Quantum notation reads `S^1` as the phase gate to the first power. Saved sessions and history keep the selected mode.
+
+An indexed list such as `λ_1, …, λ_N` expands to an ordered tuple when `N` is supplied. Repeated values keep their positions. For example, setting both `λ_1` and `λ_2` to 5 before setting `N` to 2 gives `(5, 5)`. The index declaration `j = 1, …, N` tests membership in that inclusive integer range.
+
+The expanded spectral decomposition `λ_1 |ψ_1⟩⟨ψ_1| + … + λ_N |ψ_N⟩⟨ψ_N|` and its TeX summation form both represent a weighted sum of projectors. Supplying the upper bound, weights and state columns evaluates the sum as a matrix. The bra uses the complex conjugate of the state column. A finite set of eigenstates such as `\{ |ψ_1⟩, \ldots, |ψ_N⟩ \}` accepts the same indexed state assignments. Set equality ignores order and repeated entries. State columns are compared by their amplitudes. Commas between complete equations express simultaneous conditions. For example, `λ_1 = 1, |ψ_1⟩ = |0⟩` holds when both the eigenvalue and the state match.
+
+A mixed pair of interval delimiters after membership expresses a half-open real interval. For example, `0 ∈ [0,1)` and `1 ∈ (0,1]` both return one. The endpoints can be expressions.
+
+In `y = 0^m`, binding `y` to a bit string compares it with the all-zero word of width `m`. The empty word matches at width zero. Binding `y` to a number uses ordinary exponentiation.
+
+Use `bitstring("011")` to enter the three-bit word printed in Simon's lesson. It copies as `qbitlabel(3,3)`. In a definition such as `s=011`, binding `s` to a bit string compares both value and width. Binding `s` to a number selects decimal comparison. Similarly, `z=f(x)` keeps the application through Copy so a later binding of `f` to a finite graph performs a lookup.
+
+In a shared bound such as `0 ≤ N,M ≤ 2^n - 1`, both inequalities apply to each middle operand. A one-sided bound such as `b,c >= 2` requires both operands to satisfy the comparison. Here `c` names a scalar variable. Parenthesize the full bound when passing it to a function. For example, `vector(0 ≤ 3, 4 ≤ 2)` contains two independent comparisons.
+
 
 Internally, `bitstring(value,width)` constructs a width-carrying label, rather than an integer or state vector. `bitvalue`, `bitdot` and `bitxor` accept these labels. XOR of two labels preserves their width; mixing a label with an existing bit vector returns a bit vector. Dot products return parity, and binary operations require equal widths. The empty string has integer value zero and dot product zero with itself; its XOR with itself is the empty string. For example, `qketstate(bitxor(bitstring(5,4),bitstring(6,4)))` produces `|0011>`. Filtered binary domains work with concrete predicates, including empty and singleton results: `|\{x\in\{0,1\}^3:bitvalue(x)<3\}|` gives `3`. Duplicate labels compare by both width and value; `01` and `001` remain distinct strings. Label sets contain at most 1024 entries and are ordered first by width, then integer value. For an explicit list of labels, use `vector(bitstring(1,2),bitstring(1,3))`; square brackets currently route these non-scalar entries through matrix concatenation and reject them. General arithmetic on descriptors, arbitrary Cartesian alphabets, implicit definitions of `Sigma`, and unbounded materialization remain unfinished. Unsupported literal alphabets reject instead of being interpreted as vector powers. This does not establish whole-lesson compatibility.
 
@@ -300,6 +338,10 @@ Quantum-mode `[7]` preserves a one-element vector. For a named one-element colle
 
 Collections contain at most 1024 scalar entries, before duplicate removal. Entries are evaluated in exact mode and structurally equal results are counted once; this does not prove equality of arbitrary symbolic expressions. The empty sum is scalar zero. Matrix-valued summands are supported. Basis labels still require their dimension when it cannot be inferred: `\sum_{k\in\{0,1\}} |k>_2<k|_2` gives the two-dimensional identity, while bare `|k>` names a state.
 
+For phase-estimation postprocessing, `recoverphase(α,N)` finds the reduced fraction u/v with 0 ≤ u < N, 1 ≤ v < N, and |α − u/v| < 1/(2N²). Supply an exact phase strictly between 0 and 1 and an integer bound N ≥ 2. The result is a singleton set if the fraction exists and an empty set otherwise. For example, `recoverphase(171/1024,21)` gives {1/6}. At the strict boundary, `recoverphase(1/8,2)` gives the empty set. Check a candidate denominator r by computing `a^r pmod (N)` before using it to split N. A zero phase-estimation outcome supplies no denominator information.
+
+In quantum notation, `residues(N)` denotes the integer representatives from 0 through N − 1 for a positive exact modulus. `invertible_residues(N)` selects the representatives coprime to N. You can paste `\mathbb{Z}_N` and `\mathbb{Z}_N^{\ast}` directly. Moduli up to 1024 expand into finite sets. Membership at larger moduli is computed directly, for example `5 ∈ invertible_residues(10^30)` returns 0.
+
 Escaped set braces and membership are recognized in summation bounds. Arbitrary set algebra, infinite sets, and set-indexed products remain unfinished. The native function is `qsumset(body,collection,index)`. When directly nesting it inside the library's ordinary `sum` or `product` outside quantum mode, use distinct index names: those existing outer functions perform unscoped replacement. Quantum-mode parsing gives set-sum indices unique names to avoid that capture. Parser byte and node limits can reject an input before the collection-size limit is reached.
 
 ## Finite set literals and filtering comprehensions
@@ -317,6 +359,20 @@ Inside a TeX set, `\{a,\ldots,b\}` denotes the ascending integer range from `a` 
 This convention supports IBM's finite index domains `\{0,\ldots,n-1\}` after supplying `n`. An upper endpoint below the lower endpoint gives the empty range, so `n=0` yields an empty domain; equal endpoints give one member. The native function `qindexrange(first,last)` checks the span before allocating and permits at most 1024 entries. Large integer endpoints are allowed when their span fits that limit, and cancellation is checked during expansion. Range results compose with filtering comprehensions and set-indexed sums.
 
 This is an explicit step +1 convention, not arbitrary sequence inference. Descending or stepped sequences, multiple leading terms such as `\{0,1,\ldots,3\}`, tuples of ensemble entries, and infinite endpoints are not inferred by this form. Existing parser and collection limits still apply.
+
+A single gate letter used as an integer range endpoint denotes a variable. For example, `replace(indexrange(1,T),"T",3)` returns the set containing 1, 2 and 3.
+
+## Numeric tables in TeX
+
+Paste a TeX `array` with column labels, a `\hline` below those labels and integer or decimal data. The column declaration accepts `l`, `c` and `r`. The result is a matrix with the labels in its first row. A header such as `p(N,1)` is a label. Numeric cells contain the printed values and can be used in calculations.
+
+## Textual logical operators
+
+TeX predicates can join comparisons with `\text{and}` or `\text{or}`. Both spellings use the same Boolean operations as `\land` and `\lor`. A negated operand can appear in a comparison, as in `g(x) = \neg f(x)`. The copied prefix `!` is accepted on re-entry.
+
+## Two-argument probability functions
+
+In Quantum notation, `p(N,s)` represents a scalar probability with two ordered arguments. It stays symbolic until you supply a value. For example, `replace((p(16,4) >= 3/4), p(16,4), 2/3)` returns 0. The displayed expression and its Copy text both accept substitutions. The existing input-size convention for `p(n,m)` and explicit `cost(...)` expressions still applies.
 
 ## Numerical conventions
 
@@ -541,6 +597,12 @@ backend version. Errors return no partial counts; process termination cancels.
 One-dimensional quantum states and operators retain their 1-by-1 matrix shape. The new `MathFunction::preservesSingletonMatrix()` virtual hook changes the C++ ABI; the libtool interface version is 27:0:0. Rebuild clients and derived function classes against this library rather than loading them from a previous ABI. Ordinary singleton-vector evaluation retains its existing behavior.
 
 ### Named basis labels in IBM examples
+
+A coefficient set such as `$\{\alpha_{ab}:(a,b)\in\Sigma\times\Gamma\}$` takes the image of the ordered pairs in the two alphabets. Supply the alphabets as finite sets and `α` as a finite function graph. For example, `qtuple(vector(qtuple(vector(3,7)),i))` is a graph entry assigning the coefficient `i` to the pair `(3,7)`. Repeated coefficients occur once in the image.
+
+When a lesson calls an indexed sequence a classical state string, use the finite-set notation mode. For example, `sets:$a_{n-1}\cdots a_0$` represents the ordered tuple from register `n-1` down to register zero. Its entries can include repeated values and named outcomes. Ascending indices follow the printed order as well.
+
+Use `basislabels([0,1],[1,2,3]):` before a pasted formula when the lesson specifies the order of its numeric basis labels in the surrounding text. In this example `|0,1>` selects the first entry of a six-entry column and `|1,3>` selects the last. The first register varies slowest. A compact string such as `|012>` supplies one digit per register when three registers are declared. Use commas for multi-digit labels. A single list such as `basislabels([3,1,2]):` preserves its printed order for both kets and bras. An explicit ket dimension takes precedence.
 
 The card-suit commands `\clubsuit`, `\diamondsuit`, `\heartsuit`, and `\spadesuit` map to `♣`, `♢`, `♡`, and `♠`. The [IBM single-system lesson](https://quantum.cloud.ibm.com/learning/en/courses/basics-of-quantum-information/single-systems/quantum-information) uses these as classical basis labels. Undeclared labels remain named symbolic states; the parser does not assume that arbitrary named vectors are orthogonal.
 
@@ -1166,7 +1228,7 @@ In quantum notation, `matrix(1,1,[5])` retains its 1×1 matrix shape, including 
 
 `matrixparam(A,rows,columns)` declares a single unknown symbol as a matrix with the stated dimensions. The declaration remains in canonical copy output until both the matrix and its dimensions are supplied. Dimensions must be positive integers; each known axis is validated even while the other remains symbolic. Substituting a scalar or a matrix with a different shape is rejected. For example, `replace(matrixparam(A,2,2),A,X)` evaluates to the Pauli-X matrix. Symbolic dimensions can be supplied before or after the matrix value.
 
-This expression-level domain is the foundation for dimension-aware symbolic identities. A GUI declaration editor remains unfinished; the supported trace rules are described below.
+In the Windows matrix declarations editor, give the matrix a name, row count, column count and property. For example, declare H with both dimensions N and property Hermitian before entering a formula about an arbitrary Hermitian H. The calculation history and saved session retain the declaration. Clear it when returning to formulas about the Hadamard gate.
 
 Declared dimensions also reject provably incompatible additions, subtractions, explicit `*` products, and traces before matrix values are supplied. Shapes propagate through compatible sums, products, scalar scaling, transpose, and adjoint. For example, `Tr(matrixparam(A,2,3))` rejects immediately; a `2×3` parameter multiplied by a `3×2` parameter remains symbolic. Different unknown dimensions are not presumed unequal, so unresolved shape constraints defer until more values are supplied. Trace rewriting additionally requires established matching square shapes, as described below.
 
@@ -1221,6 +1283,22 @@ Symbolic dimensioned basis states display as `|x⟩_{N}`, retaining their dimens
 The result displays its integer-index conditions. Copy result retains both the sum and its domain in the canonical `qfourierdomain` expression. Substituting numerical parameters validates the index and dimension before evaluating the sum: dimensions must be integers from 1 through 64, and the index must be an integer from 0 through N−1. For example, supplying N=4 and x=1 gives `[1;i;-1;-i]/2`; x=4 is rejected rather than being accepted through periodicity of the exponential. Dimension one remains a 1-by-1 column matrix. Unknown parameters stay symbolic in both arithmetic modes.
 
 Copy/re-entry may normalize equivalent scalar formatting, such as `1/sqrt(N)` to `1/N^0.5`; it preserves evaluation and domain checks. Use Copy result for re-entry of the full conditional expression. A bare named ket such as `QFT_N|x>` does not declare x to be an integer basis index and is not expanded by this rule. General Fourier identities and unspecified basis declarations remain separate work.
+
+## Binary oracle queries
+
+Select **Binary oracles** when a lesson defines `f`, `g`, or `h` as a function from binary words to a single bit. For example, `(-1)^{f(0)}` retains the lookup until you assign the function's truth table. Leading zeros specify the width, so `f(01)` and `f(1)` query different keys. In this mode `Σ^n` enumerates all words of width n, and an oracle query inside a sum uses the word selected by that sum. The worker prefix is `quantum:oracles:`.
+
+For example, enter `replace(f(0),f,qset(vector(qtuple(vector(qbitlabel(0,1),1)),qtuple(vector(qbitlabel(1,1),0)))))` in Binary oracles mode. This assigns the two one-bit inputs the outputs 1 and 0 respectively, so the result is 1. A query such as `f(x_{n-1}\cdots x_0)` accepts n and the indexed bits as bindings. The lowest printed index supplies the least significant bit. Use **Binary word** for a standalone descending word or for adjacent outputs such as `f(0)f(1)` when the lesson calls them a string.
+
+## Binary fractions with an open tail
+
+Select **Binary fraction** when the surrounding text identifies a radix-two expansion. For example, paste `0.a_1 a_2 a_3\cdots` or `a_1. a_2 a_3\cdots`. If the three printed bits form the integer B and the remaining fraction is t, these give (B + t)/8 and (B + t)/4 respectively.
+
+Use `binarytail("a_",4)` to refer to the entire fraction starting at the fourth bit. Substitute a value between 0 and 1 inclusive, or assign later digits by name. Assigning `a_5` leaves `a_4` and the tail beginning at `a_6` available for subsequent substitutions. A tail of 1 represents infinitely many ones. A single substitution can expose up to 1024 additional digits.
+
+## Checking a gate's action on a ket
+
+Use `input ↦ output` or the TeX command `\mapsto` to record a state mapping. Both sides can contain named kets, tensor products, or concrete column vectors. `checkaction(gate, mapping)` checks whether applying the matrix to that input produces the stated output, including its phase. For example, `checkaction(Z, (|1> ↦ -|1>))` returns 1, and `checkaction(Z, (|1> ↦ |1>))` returns 0. Each check applies to the specified input state.
 
 ## Finite named orthonormal bases
 
@@ -1283,12 +1361,26 @@ commuting compact generators, `compact_rank(g)`, `compact_dimension(g)` and
 dimension and syndrome in generator order. Syndrome 1 means anticommutation.
 Groups containing -I are rejected, including inconsistent redundant checks.
 
-`compact_distance(g,bound)` searches weights in ascending order through an
-explicit bound of 1–3. A returned integer is the exact minimum: every smaller
-weight was exhausted and the witness commutes with the checks but lies outside
-their span. If no witness is found, it reports that distance is undetermined;
-it never reports the bound as a distance. Stabilizer states with no logical
-qubit reject this distance convention. This is not a general decoder.
+`compact_correction(g,syndrome,bound)` returns a minimum-weight compact
+Pauli with the requested syndrome. Supply one exact bit per generator in
+generator order and a weight bound from 0 to 3. A bit vector or a width-preserving
+word such as `bitstring("01")` is accepted. The leftmost digit belongs to the
+first generator. A zero syndrome returns
+identity. If the bound is too small, the calculation reports an error.
+For example, the repetition checks `ZZI` and `IZZ` give syndrome `[1,1]`
+for a middle-wire bit flip. Evaluating
+`compact_correction(vector(compact_pauli(ZZI),compact_pauli(IZZ)),[1,1],1)`
+returns the compact tuple for `IXI`. For tied candidates the search visits
+mask bits from least significant to most significant and tries X, Z, then Y.
+Each result has positive Pauli sign. Matching a syndrome restores the code
+space; success on the logical information also depends on the actual error.
+
+`compact_distance(g,bound)` takes a weight bound from 1 to 25. It checks
+qubit subsets in increasing order of size and returns the first size that can
+support a logical Pauli operator. A bound equal to the number of qubits covers
+every support. If the bound is too small, the calculation reports that the
+distance is undetermined. A stabilizer state has no logical qubit and gives a
+diagnostic. The separate correction search accepts error weights up to three.
 
 Compact output uses normal vector serialization and can be copied/re-entered.
 Dense `pauli`, `qpauliword` and existing dense stabilizer APIs keep their

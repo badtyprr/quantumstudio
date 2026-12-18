@@ -16,20 +16,107 @@ class QuantumGateFunction: public MathFunction {
  int calculate(MathStructure &out,const MathStructure &raw,const EvaluationOptions &eo) {
   MathStructure args=raw;for(size_t k=0;k<args.size();++k)args[k].eval(eo);
   const MathStructure &a=args[0];
-  if(op=="qmodmul") {
+  if(op=="qorbitket") {
+   // Parameters are multiplier, modulus, order and Fourier index.
+   const int minimum[]={1,2,1,0},maximum[]={63,64,63,62};
+   bool pending=false;
+   for(size_t k=0;k<4;++k) {
+    if(!args[k].isNumber() && args[k].containsUnknowns() && args[k].representsScalar()) {pending=true;continue;}
+    if(!args[k].isInteger() || args[k].isApproximate() || args[k].number()<minimum[k] || args[k].number()>maximum[k]) {
+     CALCULATOR->error(true,"An orbit ket requires exact integer parameters on a residue basis of dimension 2 to 64.",NULL);return 0;
+    }
+   }
+   int known[4];
+   bool shared[4][4]={};
+   for(size_t k=0;k<4;++k) {
+    known[k]=args[k].isInteger() ? args[k].number().intValue() : -1;
+    for(size_t h=0;h<k;++h)shared[k][h]=args[k].equals(args[h]);
+   }
+   // Check feasibility before deferring. With a finite residue basis the
+   // order is determined by the multiplier, even if the order is unbound.
+   std::vector<unsigned> orbit;
+   unsigned r=0,j=0,n=0;
+   for(int modulus=known[1]<0 ? 2 : known[1];modulus<=(known[1]<0 ? 64 : known[1]) && !r;++modulus) {
+    for(int base=known[0]<0 ? 1 : known[0];base<modulus && (known[0]<0 || base==known[0]) && !r;++base) {
+     if(CALCULATOR->aborted())return 0;
+     orbit.clear();
+     int x=1;
+     do {orbit.push_back(x);x=base*x%modulus;} while(x!=1 && int(orbit.size())<modulus);
+     int length=int(orbit.size());
+     if(x!=1 || (known[2]>=0 && known[2]!=length))continue;
+     for(int phase=known[3]<0 ? 0 : known[3];phase<length && (known[3]<0 || phase==known[3]);++phase) {
+      const int values[]={base,modulus,length,phase};
+      bool consistent=true;
+      for(size_t k=1;k<4;++k)for(size_t h=0;h<k;++h)
+       if(shared[k][h] && values[k]!=values[h])consistent=false;
+      if(!consistent)continue;
+      if(pending)return 0;
+      n=modulus;r=length;j=phase;break;
+     }
+    }
+   }
+   if(!r) {
+    CALCULATOR->error(true,"No modular orbit fits these parameters: a must be a unit below N, r its order and 0 <= j < r.",NULL);return 0;
+   }
+   out.clearMatrix();out.resizeMatrix(n,1,m_zero);
+   for(unsigned k=0;k<r;++k) {
+    if(CALCULATOR->aborted())return 0;
+    unsigned angle=(r-(k*j)%r)%r;
+    element(out,orbit[k],0)=CALCULATOR->calculate("exp(2*pi*i*"+std::to_string(angle)+"/"+std::to_string(r)+")/sqrt("+std::to_string(r)+")",eo);
+   }
+   return 1;
+  }
+  const bool graph=op=="qregistermultipliergraph";
+  const bool explicitWidth=graph || op=="qregistermultiplier";
+  if(op=="qmodmul" || op=="qresiduemultiplier" || explicitWidth) {
    const MathStructure &modulus=args[1];
-   if(!a.isNumber() || !a.number().isInteger() || !modulus.isNumber() || !modulus.number().isInteger() || modulus.number()<2 || modulus.number()>512 || a.number()<1 || a.number()>=modulus.number()) {
+   const bool residueBasis=op=="qresiduemultiplier";
+   size_t registerDimension=0;
+   bool deferred=false;
+   if(residueBasis || explicitWidth) {
+    for(size_t k=0;k<args.size();++k) {
+     if(!args[k].isNumber() && args[k].containsUnknowns() && args[k].representsScalar()) {deferred=true;continue;}
+     int minimum=k==0 && graph ? 0 : k==1 ? 2 : 1;
+     int maximum=k==2 ? 6 : k==1 ? 64 : 63;
+     if(!args[k].isInteger() || args[k].isApproximate() || args[k].number()<minimum || args[k].number()>maximum) {
+      CALCULATOR->error(true,"Modular multiplication requires exact integer parameters, a modulus from 2 to 64 and a multiplier below the modulus. Explicit registers support 1 to 6 bits.",NULL);return 0;
+     }
+    }
+    if(explicitWidth && args[2].isInteger()) {
+     registerDimension=size_t(1)<<args[2].number().intValue();
+     if(a.isInteger() && a.number()>=int(registerDimension)) {
+      CALCULATOR->error(true,"The multiplier must fit in the stated register width.",NULL);return 0;
+     }
+     if(modulus.isInteger() && modulus.number()>int(registerDimension)) {
+      CALCULATOR->error(true,"The modulus must fit in the stated register width.",NULL);return 0;
+     }
+    }
+    if(a.equals(modulus) || (a.isInteger() && modulus.isInteger() && a.number()>=modulus.number())) {
+     CALCULATOR->error(true,"A residue-basis multiplier must be smaller than the modulus.",NULL);return 0;
+    }
+   } else if(!a.isNumber() || !a.number().isInteger() || !modulus.isNumber() || !modulus.number().isInteger() || modulus.number()<2 || modulus.number()>512 || a.number()<1 || a.number()>=modulus.number()) {
     CALCULATOR->error(true,"modmul(a,N) requires integer N from 2 to 512 and an integer multiplier 1 <= a < N.",NULL);return 0;
    }
-   size_t multiplier=a.number().intValue(), mod=modulus.number().intValue(), u=multiplier, v=mod;
-   while(v) {size_t remainder=u%v;u=v;v=remainder;}
-   if(u!=1) {CALCULATOR->error(true,"A reversible modular multiplier requires gcd(a,N)=1.",NULL);return 0;}
-   size_t dimension=1;while(dimension<mod)dimension*=2;
-   out.clearMatrix();out.resizeMatrix(dimension,dimension,m_zero);
+   if(!graph && a.isInteger() && modulus.isInteger()) {
+    Number divisor=a.number();
+    if(!divisor.gcd(modulus.number()) || !divisor.isOne()) {CALCULATOR->error(true,"A reversible modular multiplier requires gcd(a,N)=1.",NULL);return 0;}
+   }
+   if(deferred)return 0;
+   size_t multiplier=a.number().intValue(),mod=modulus.number().intValue();
+   size_t dimension=explicitWidth ? registerDimension : mod;
+   if(op=="qmodmul") {dimension=1;while(dimension<mod)dimension*=2;}
+   MathStructure pairs;
+   if(graph)pairs.clearVector();
+   else {out.clearMatrix();out.resizeMatrix(dimension,dimension,m_zero);}
    for(size_t x=0;x<dimension;++x) {
     if(CALCULATOR->aborted())return 0;
-    element(out,x<mod ? multiplier*x%mod : x,x)=m_one;
+    size_t y=x<mod ? multiplier*x%mod : x;
+    if(graph) {
+     MathStructure pair;pair.clearVector();pair.addChild(MathStructure(int(x)));pair.addChild(MathStructure(int(y)));
+     pairs.addChild(MathStructure(CALCULATOR->getFunction("qtuple"),&pair,NULL));
+    } else element(out,y,x)=m_one;
    }
+   if(graph)out.set(CALCULATOR->getFunction("qset"),&pairs,NULL);
    return 1;
   }
   if(op=="qoracle") {
@@ -117,6 +204,6 @@ class QuantumGateFunction: public MathFunction {
 };
 }
 void registerQuantumGates(Calculator &calculator) {
- for(const auto &entry:{std::pair<const char *,int>("qmodmul",2),{"qoracle",2},{"qphaseoracle",2},{"qdiffusion",1},{"qsumgate",2},{"qft",1},{"qfourier",1},{"qshift",1},{"qclock",1}})
+ for(const auto &entry:{std::pair<const char *,int>("qmodmul",2),{"qresiduemultiplier",2},{"qorbitket",4},{"qregistermultiplier",3},{"qregistermultipliergraph",3},{"qoracle",2},{"qphaseoracle",2},{"qdiffusion",1},{"qsumgate",2},{"qft",1},{"qfourier",1},{"qshift",1},{"qclock",1}})
   calculator.addFunction(new QuantumGateFunction(entry.first,entry.second));
 }

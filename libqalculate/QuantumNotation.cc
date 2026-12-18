@@ -1,4 +1,7 @@
 // Quantum notation extension. GPL-2.0-or-later; see COPYING.
+#include "QuantumIndexed.h"
+#include "Calculator.h"
+#include "Variable.h"
 #include "QuantumNotation.h"
 #include "QuantumTeX.h"
 #include <stdexcept>
@@ -13,6 +16,7 @@ namespace {
 // the translated expression reaches libqalculate.
 const char labelMarkerBegin='\x1e',labelMarkerEnd='\x1f';
 const char constantMarkerBegin='\x1c',constantMarkerEnd='\x1d';
+const char outcomeIndexMarker='\x17';
 const char phaseKetMarker='\x1b';
 const char subsystemLabelBegin='\x18',subsystemLabelEnd='\x19';
 std::string indexableLabel(const std::string &label) {return std::string(1,labelMarkerBegin)+"\""+label+"\""+labelMarkerEnd;}
@@ -21,6 +25,7 @@ std::string withoutLabelMarkers(std::string value) {
  value.erase(std::remove(value.begin(),value.end(),labelMarkerEnd),value.end());
  value.erase(std::remove(value.begin(),value.end(),constantMarkerBegin),value.end());
  value.erase(std::remove(value.begin(),value.end(),constantMarkerEnd),value.end());
+ value.erase(std::remove(value.begin(),value.end(),outcomeIndexMarker),value.end());
  value.erase(std::remove(value.begin(),value.end(),subsystemLabelBegin),value.end());
  value.erase(std::remove(value.begin(),value.end(),subsystemLabelEnd),value.end());return value;
 }
@@ -33,12 +38,12 @@ size_t quantumSpaceLength(const std::string &s,size_t p) {
  }
  return 0;
 }
-std::string quantumWhitespace(const std::string &s) {
+std::string quantumWhitespace(const std::string &s,bool keepLines=false) {
  std::string out;char quoted=0;
  for(size_t p=s.compare(0,3,"\xef\xbb\xbf")==0 ? 3 : 0;p<s.size();) {
   if(s[p]=='"' || s[p]=='\'') {if(quoted==s[p])quoted=0;else if(!quoted)quoted=s[p];}
   size_t length=quoted ? 0 : quantumSpaceLength(s,p);
-  if(length){out+=' ';p+=length;}else out+=s[p++];
+  if(length){out+=keepLines && (s[p]=='\n' || s[p]=='\r') ? s[p] : ' ';p+=length;}else out+=s[p++];
  }
  return out;
 }
@@ -75,14 +80,18 @@ std::string binaryNumeral(const std::string &text) {
  return "("+integer+"/2^"+std::to_string(fraction)+")";
 }
 std::string unicodeArithmetic(const std::string &input) {
- static const std::map<std::string,char> symbols={{"×",'*'},{"⋅",'*'},{"·",'*'},{"∙",'*'},{"∗",'*'},{"÷",'/'},{"∕",'/'},{"⁄",'/'}};
+ static const std::map<std::string,char> symbols={{"×",'*'},{"⋅",'*'},{"·",'*'},{"∙",'*'},{"∗",'*'},{"÷",'/'},{"∕",'/'},{"⁄",'/'},{"〈",'<'},{"〉",'>'}};
  std::string out;char quoted=0;
+ const size_t start=input.find_first_not_of(" \t\r\n");
+ const bool dimensions=start!=std::string::npos && input.compare(start,11,"dimensions:")==0;
+ const bool literalSets=input.find("\\{")!=std::string::npos;
  for(size_t p=0;p<input.size();) {
   if(input[p]=='"' || input[p]=='\'') {if(quoted==input[p])quoted=0;else if(!quoted)quoted=input[p];out+=input[p++];continue;}
   if(!quoted && input.compare(p,3,"∑")==0) {out+="\\sum";p+=3;continue;}
   bool matched=false;
   if(!quoted)for(const auto &symbol:symbols)if(input.compare(p,symbol.first.size(),symbol.first)==0) {
-   out+=symbol.second;p+=symbol.first.size();matched=true;break;
+   if((dimensions || literalSets) && symbol.first=="×")out+="\\times ";else out+=symbol.second;
+   p+=symbol.first.size();matched=true;break;
   }
   if(!matched)out+=input[p++];
  }
@@ -211,6 +220,7 @@ std::string ket(const std::string &label, size_t dimension=0) {
 }
 // Shared by registration and strict quantum-call validation.
 const std::map<std::string,int> quantumSignatures = {
+ {"qbitlength",1},{"qfloorlog2",1},{"qbinarylog",1},{"qprobabilitycall",2},{"qeventprob",2},{"qjointprob",3},{"qconditionalprob",3},{"qbigorder",1},{"qscalarupdate",2},{"qstepvalue",2},{"qcostcall",2},{"qcostparam",1},
  {"qstatecall",2},{"qstatecalls",2},
  {"qketstate",1},
  {"qamplitudedamping",1},
@@ -224,8 +234,8 @@ const std::map<std::string,int> quantumSignatures = {
  {"qbasis",2},
  {"qindexxor",2},
  {"qoplus",2},
- {"qcompare",3},{"qequalchain",1},
- {"qbitdot",2},
+ {"qiff",2},{"qcompare",3},{"qequalchain",1},
+ {"qwordor",1},{"qbitdot",2},{"qcenterdot",2},{"qstateaction",2},{"qcheckaction",2},{"qdecimalmatch",4},{"qestimate",2},{"qestimatewithin",2},{"qcomparisonliteral",2},{"qcomparisonzero",2},{"qnamedapplication",2},{"qinversefunction",1},{"qgraphapply",2},
  {"qbitxor",2},
  {"qbits",2},
  {"qgf2rref",1},
@@ -243,7 +253,8 @@ const std::map<std::string,int> quantumSignatures = {
  {"qcssgenerators",2},
  {"qcssstate",3},
  {"qcssencoder",2},
- {"qbitvalue",1},
+ {"qbitvalue",1},{"qcontrolbit",1},{"qbinaryphase",1},{"qbinaryket",1},{"qconstantoracle",1},{"qbalancedoracle",1},{"qoraclequeries",2},{"qbinaryfraction",3},{"qbinarytail",2},
+ {"qbitword",1},{"qallbitdot",3},
  {"qbloch",1},
  {"qblochsub",2},
  {"qpovm",2},
@@ -259,7 +270,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qpoststate",3},
  {"qnaimark",2},
  {"qborn",2},
- {"qchannel",2},
+ {"qchannel",2},{"qorderedpowers",2},{"qsignedequal",2},{"qstrictorder",2},{"qallmembers",2},{"qfixedby",2},{"qbinarypowersum",1},{"qprojectorproduct",2},{"qfixedspace",1},{"qsubset",2},{"qwordspan",1},{"qcosetket",2},{"qbinaryminimum",2},{"qpairtotal",6},{"qisingenergy",3},{"qsetminimum",1},{"qisingfield",2},{"qisinghamiltonian",2},{"qisingequivalent",3},{"qwalkdelta",4},{"qwalkdistance",3},{"qwalkindicator",3},{"qoperatorat",2},{"qscalarat",2},{"qfeatureat",2},{"qmeanat",2},{"qmaxcut",2},{"qhadamardpower",1},{"qjwimage",3},{"qspinladder",3},{"qpropagator",2},{"qkrylovstates",4},{"qoperatorunequal",2},{"qwordkernel",2},{"qspacedimension",1},{"qpauligroup",1},{"qpairwisecommute",1},{"qindependentpaulis",1},{"qsignedpaulimember",2},{"qsomeanticommute",2},{"qkrausapply",2},{"qchannelendpoint",4},{"qoperatorref",1},{"qspinnumber",1},{"qchebyshev",2},{"qdistancegreater",3},{"qpolynomialat",2},{"qrealvectormember",2},{"qvectordot",2},{"qwireoperatorlike",3},{"qwireapply",4},{"qbasistransitions",3},{"qzeroimage",1},{"qvectorref",1},
  {"qchoi",1},
  {"qchi",1},
  {"qspre",1},
@@ -271,9 +282,12 @@ const std::map<std::string,int> quantumSignatures = {
  {"qclock",1},
  {"qcomm",2},
  {"qconj",1},
+ {"qcomplexcolumn",1},
+ {"qbasiscolumns",2},
  {"qcontrol",3},
  {"qcontrolpattern",4},
  {"qcontrolled",1},
+ {"qregistercontrol",1},
  {"qcreate",1},
  {"qdag",1},
  {"qdensity",1},
@@ -295,7 +309,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qentropybase",2},
  {"qexp",1},
  {"qexpect",2},
- {"qheigenvalues",1},{"qheigenvectors",1},
+ {"qheigenvalues",1},{"qheigenvectors",1},{"qhgeigenvalues",2},{"qhgeigenvectors",2},{"qhgeigenvaluesreg",3},{"qhgeigenvectorsreg",3},
  {"qfcreate",2},
  {"qfdestroy",2},
  {"qfeedforward",5},
@@ -304,6 +318,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qhellingerfidelity",2},
  {"qhellingerdistance",2},
  {"qfourier",1},
+ {"qgeometricsum",2},
  {"qft",1},
  {"qindexedchannel",3},
  {"qjx",1},
@@ -311,7 +326,7 @@ const std::map<std::string,int> quantumSignatures = {
  {"qjz",1},
  {"qjplus",1},
  {"qjminus",1},
- {"qmodmul",2},
+ {"qmodmul",2},{"qresiduemultiplier",2},{"qorbitket",4},{"qregistermultiplier",3},{"qregistermultipliergraph",3},
  {"qmul",2},
  {"qadd",2},{"qsub",2},
  {"qadjacent",2},{"qtensorchain",2},{"qfourierdomain",3},{"qcomputationalket",1},
@@ -323,35 +338,37 @@ const std::map<std::string,int> quantumSignatures = {
  {"qfrobeniusnorm",1},
  {"qnormalize",1},
  {"qnumberop",1},
- {"qoracle",2},
+ {"qoracle",2},{"qregisterxoraction",3},{"qregisterinversexoraction",3},{"qregisteruncompute",2},
  {"qoraclefunction",4},
  {"qpermute",2},
  {"qpermutedim",3},
  {"qphaseoracle",2},
  {"qphasefunction",3},
  {"qsequence",3},
- {"orthobasis",3},{"qorthoket",3},{"orthofamily",4},{"qorthofamilyket",4},{"qorthodelta",3},{"qorthoidentity",1},{"matrixassume",4},{"matrixparam",3},{"qmatrix",3},{"qidentity",1},{"qindexedcolumn",3},{"qindexedmatrix",5},{"qindexedcoefficient",3},
+ {"orthobasis",3},{"qorthoket",3},{"orthofamily",4},{"qorthofamilyket",4},{"qorthodelta",3},{"qorthoidentity",1},{"matrixassume",4},{"qgatematrixassume",4},{"qgateoperatorassume",4},{"matrixparam",3},{"qmatrix",3},{"qidentity",1},{"qimplicitidentity",0},{"qidentitylike",1},{"qmatrixdimensions",2},{"qindexedcolumn",3},{"qdescendingcolumn",3},{"qonebasedcolumn",3},{"qzerocolumnlike",2},{"qsamplewordrows",5},{"qsampledotcolumn",5},{"qsamplebitmatrix",5},{"qindexedmatrix",5},{"qdiagonalsum",3},{"qbounddiagonalsum",4},{"qboundindexedmatrix",6},{"qindexedcoefficient",3},
  {"qsumset",3},{"qmember",2},{"qbars",1},
  {"qbitstrings",1},{"qbitlabel",2},
- {"qtuple",1},{"qset",1},{"qcartesian",2},{"qcartesianpower",2},{"qsetimage",3},{"qsetfilter",3},
+ {"qpreimage",2},{"qfunctionrange",1},{"qfunctiontype",3},{"qfiniteapply",2},{"qhalfopen",3},{"qrealinterval",4},{"qcomplexplane",0},{"qunitcircle",0},{"qtuple",1},{"qset",1},{"qcartesian",2},{"qcartesianseries",2},{"qcartesianpower",2},{"qwordpower",2},{"qsetimage",3},{"qsetfilter",3},
  {"qsetunion",2},{"qsetintersect",2},{"qsetdiff",2},
- {"qregisterfamily",4},{"qscalarproductsum",4},
- {"qindexrange",2},
+ {"qfamilymembers",4},{"qregisterword",4},{"qregisterfamily",4},{"qscalarproductsum",4},{"qstatenormproduct",1},{"qpairwiseproducts",2},{"qregisteridentities",2},
+ {"qoverlapproduct",2},{"qmatrixelementproduct",3},
+ {"qindexrange",2},{"qindexsequence",2},{"qindexedfamily",2},{"qindexedlist",4},{"qreverseindexedlist",4},{"qindexedset",4},{"qindexedsum",4},{"qinitialdensity",2},{"qmeasurementblocks",2},{"qblockroots",1},{"qblockcolumn",2},{"qopenblockcolumn",2},{"qopenblockrow",2},{"qmatchblockrow",4},{"qcornerdensity",2},{"qmeasurementblockproduct",4},{"qmatchblockcolumn",4},{"qmissingblock",0},{"qspectralsum",2},{"qspectraltracesum",2},{"qspectralaction",3},{"qspectralentry",2},{"qspectralket",2},{"qindexedroots",1},{"qindexedtransposes",1},{"qindexedproducttraces",2},{"qindexedconjugatekets",2},{"qamplitudeprojector",2},{"qindexeddiagonal",2},{"qindexedentries",4},{"qcomposemaps",1},{"qoutcome",1},{"qindexedketset",4},{"qindexedketlist",4},{"qbasiskets",1},{"qbasisketset",1},{"qfamilyat",2},
  {"qpostselect",2},
- {"qpower",2},
+ {"qresidues",1},{"qunitsmod",1},{"qrecoverphase",2},{"qintegergcd",2},{"qmodpower",3},{"qmodpowerequal",4},{"qringexpr",2},{"qpower",2},{"qresidue",2},
  {"qlogm",1},
  {"qsqrt",1},
  {"qprobs",1},
  {"qprobsub",2},
  {"qptrace",2},
- {"qptraceselect",3},
+ {"qptraceselect",3},{"qptraceregisters",3},
  {"qsubsystems",3},
+ {"qregket",2},{"qorderedket",2},
  {"qptracedim",3},
  {"qptm",1},
  {"qpaulivec",1},
  {"qpauliword",4},
  {"qcompactpauli",4},{"qcompactmultiply",2},{"qcompactcommutes",2},
- {"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},
+ {"qcompactrank",1},{"qcompactdimension",1},{"qcompactdistance",2},{"qcompactsyndrome",2},{"qcompactcorrection",3},{"qcompactisstabilizer",2},{"qcompactlogicals",1},
  {"qunpaulivec",1},
  {"qptranspose",2},
  {"qptransposedim",3},
@@ -360,13 +377,14 @@ const std::map<std::string,int> quantumSignatures = {
  {"qresetall",1},
  {"qshift",1},
  {"qsinhc",1},
- {"qasin",1},{"qacos",1},{"qatan",1},{"qsin",1},{"qcos",1},{"qtan",1},{"qfrequency",1},
+ {"qasin",1},{"qacos",1},{"qatan",1},{"qsin",1},{"qcos",1},{"qtan",1},{"qfrequency",1},{"qphysicalunit",2},
  {"qsumgate",2},
  {"qsuperop",1},
  {"qtensor",2},
  {"qtensorpow",2},
  {"qtensorproduct",4},
  {"qtensorseries",5},
+ {"qonebasedmatrix",6},
  {"qboundtensorseries",6},
  {"qregistersum",7},{"qregisterelement",2},
  {"qblocksum",4},
@@ -415,15 +433,37 @@ class Parser {
   if(value.size()>131072)throw std::runtime_error("Expanded quantum expression exceeds 131072 bytes.");
  }
  bool spinContext=false;
+ bool setNotation=false;
+ bool scalarNotation=false;
+ bool modularPowers=false;
+ std::string ringModulus;
+ std::string updateVariable;
+ std::vector<std::string> declaredGates;
+ std::vector<std::vector<std::string>> basisAxes;
+ bool costContext=false;
+ bool basisXorContext=false;
+ bool binaryOracles=false,binaryWordNotation=false,gf2Products=false;
+ size_t lastKetEnd=std::string::npos;
  int diracKind=0; // 1: a ket, 2: a bra; zero: another expression.
  std::string s; size_t p = 0; unsigned depth = 0, nodes = 0, nodeLimit = 512;
- unsigned matrixEntryNodes=0;
+ unsigned literalEntryNodes=0;
  bool parsingMatrixEntries=false, nextMatrixEntries=false;
  unsigned scalarProductDepth=0;
  unsigned nextBoundIndex=0,indexedReferences=0;
+ std::map<std::string,std::string> copiedBinders;
  // TeX binds indices before parsing its body. A joined letter product may
  // also contain free coefficients; quoted and declared names stay atomic.
  std::vector<std::string> texIndices;
+ bool boundPair(const std::string &word,std::string &left,std::string &right) const {
+  if(word.size()!=2 || word[0]==word[1])return false;
+  auto coordinate=[&](char c,std::string &value) {
+   value.assign(1,c);
+   if(std::find(texIndices.begin(),texIndices.end(),value)==texIndices.end())return false;
+   if(c=='i' || c=='e')value=std::string(1,constantMarkerBegin)+value+constantMarkerEnd;
+   return true;
+  };
+  return coordinate(word[0],left) && coordinate(word[1],right);
+ }
  bool texIndexDeclaration=false;
  std::string texIndexProduct(const std::string &name) {
   if(texIndexDeclaration || name.size()<2 || name=="pi" || gates.count(name) || (name.size()>=2 && name.compare(name.size()-2,2,"Hz")==0))return name;
@@ -444,7 +484,10 @@ class Parser {
   nodes+=name.size()-1;
   std::string result;
   for(char c:name) {
-   const std::string factor=(c=='i' || c=='e') ? std::string(1,constantMarkerBegin)+c+constantMarkerEnd : std::string(1,c);
+   std::string letter(1,c),factor=letter;
+   if(c=='i' || c=='e')factor=std::string(1,constantMarkerBegin)+letter+constantMarkerEnd;
+   else if(gates.count(letter) && std::find(texIndices.begin(),texIndices.end(),letter)==texIndices.end())
+    factor=std::find(declaredGates.begin(),declaredGates.end(),letter)!=declaredGates.end() ? "'"+letter+"'" : gates.at(letter);
    result=result.empty() ? factor : "qmul("+result+","+factor+")";
    checkSize(result);
   }
@@ -537,8 +580,55 @@ class Parser {
    body.replace(at,end-at+1,replacement);checkSize(body);at+=replacement.size();
   }
  }
+ // Explicit graph bindings turn calls to the bound name into applications.
+ // Delay lookup until substitutions and set-sum indices have been bound.
+ static void bindGraphCalls(std::vector<std::string> &args) {
+  const std::string &name=args[1];
+  if(name.size()!=1 || name=="e" || name=="i" || name[0]<'a' || name[0]>'z' || args[2].compare(0,5,"qset(")!=0)return;
+  args[0]=graphCalls(args[0],name);
+ }
+ static std::string graphCalls(const std::string &body,const std::string &name) {
+  const std::string stateCall="qstatecall(\""+name+"\",";
+  const std::string application="qnamedapplication("+name+",";
+  const std::string copiedApplication="qnamedapplication('"+name+"',";
+  const std::string copiedStateCall="qstatecall('"+name+"',";
+  std::vector<size_t> ketDepths;
+  size_t depth=0;
+  std::string result;char quote=0;
+  for(size_t i=0;i<body.size();) {
+   char c=body[i];
+   if(c=='"' || c=='\'') {if(c==quote)quote=0;else if(!quote)quote=c;}
+   unsigned char previous=i ? body[i-1] : 0;
+   const bool boundary=!quote && !std::isalnum(previous) && previous!='_' && previous<128;
+   if(boundary && (body.compare(i,stateCall.size(),stateCall)==0 || body.compare(i,copiedStateCall.size(),copiedStateCall)==0)) {
+    // A bound graph supplies the basis label of this single-argument ket.
+    result+="qketstate(";ketDepths.push_back(depth+1);i+=stateCall.size();
+   } else if(boundary && body.compare(i,application.size(),application)==0) {
+    i+=application.size();
+   } else if(boundary && body.compare(i,copiedApplication.size(),copiedApplication)==0) {
+    i+=copiedApplication.size();
+   } else if(boundary && c==name[0] && i+1<body.size() && body[i+1]=='(') {
+    i+=2;
+   } else {
+    if(!quote && c=='(')++depth;
+    if(!quote && c==')' && depth) {
+     if(!ketDepths.empty() && ketDepths.back()==depth) {result+=')';ketDepths.pop_back();}
+     --depth;
+    }
+    result+=c;++i;continue;
+   }
+   result+="qgraphapply("+name+",";++depth;
+   size_t end=body.find_first_not_of("01",i);
+   if(end!=std::string::npos && end>i && body[end]==')') {
+    std::string bits=body.substr(i,end-i);
+    result+="qbitlabel("+binaryNumeral(bits)+","+std::to_string(bits.size())+")";i=end;
+   }
+   checkSize(result);
+  }
+  checkSize(result);return result;
+ }
  void scopeIndex(const std::string &name,std::vector<std::string> &args) {
-  size_t index=((name=="qphasefunction" || name=="qsequence" || name=="qsumset" || name=="qsetimage" || name=="qsetfilter" || name=="select") && args.size()==3) ? 2 :
+  size_t index=((name=="qtexlimit" || name=="qphasefunction" || name=="qsequence" || name=="qsumset" || name=="qsetimage" || name=="qsetfilter" || name=="select") && args.size()==3) ? 2 :
    (((name=="sum" || name=="qsum" || name=="product" || name=="qtensorproduct" || name=="qblocksum" || name=="qoraclefunction") && args.size()==4) || (name=="qtensorseries" && args.size()==5) ? 3 : 0);
   if(!index)return;
   size_t body=name=="select" ? 1 : 0;
@@ -549,7 +639,7 @@ class Parser {
   const bool lexicalConstant=original.size()>2 && original.front()==constantMarkerBegin && original.back()==constantMarkerEnd;
   original=withoutLabelMarkers(original);
   const bool indexed=original.compare(0,14,"qindexedlabel(")==0 && original.back()==')';
-  bool plain=(name=="qsumset" || name=="qsetimage" || name=="qsetfilter" || name=="sum" || name=="qsum" || name=="product" || name=="qtensorseries" || name=="select") && !original.empty() && (lexicalConstant || (original!="pi" && original!="i" && original!="e"));
+  bool plain=(name=="qtexlimit" || name=="qsumset" || name=="qsetimage" || name=="qsetfilter" || name=="sum" || name=="qsum" || name=="product" || name=="qtensorseries" || name=="select") && !original.empty() && (lexicalConstant || (original!="pi" && original!="i" && original!="e"));
   for(unsigned char c:original)if(c<128 && !std::isalpha(c))plain=false;
   if(!plain && !indexed && (original.size()<3 || original.front()!='"' || original.back()!='"' ||
      original.find('"',1)!=original.size()-1))return;
@@ -560,12 +650,30 @@ class Parser {
    used=s.find(symbol.substr(1,symbol.size()-2))!=std::string::npos;
    for(const auto &arg:args)if(arg.find(symbol)!=std::string::npos)used=true;
   } while(used);
+  // Scope copied declarations with fresh names during parsing as usual.
+  // Recover their spelling only after all enclosing binders have been scoped.
+  const std::string prefix="\"qboundindex_";
+  if(original.compare(0,prefix.size(),prefix)==0 && original.size()>prefix.size()+1 &&
+     original.find_first_not_of("0123456789",prefix.size())==original.size()-1 && original.back()=='"') {
+   copiedBinders.emplace(symbol,original);
+  }
   // A subscript that names this binder is a reference, not an opaque label.
   // Keep the index as a separate expression so nested binders and later
   // substitutions can operate structurally without editing quoted names.
   if(!indexed) {
   const std::string labelIndex=plain ? original : original.substr(1,original.size()-2);
   scopeScalarProducts(args[body],labelIndex,symbol);
+  // Event arguments are formal outcome labels, including letters that
+  // ordinarily denote constants. A sum over that label binds its value.
+  replaceAll(args[body],std::string(1,outcomeIndexMarker)+"\""+labelIndex+"\"",symbol);
+  // Oracle keys written as bare letters are word references. They stay
+  // formal outside the sum but refer to its index inside the body.
+  if(binaryOracles && labelIndex.size()==1) {
+   for(const std::string oracle:{"f","g","h"}) {
+    const std::string call="qgraphapply("+indexableLabel(oracle)+",";
+    replaceAll(args[body],call+indexableLabel(labelIndex)+")",call+symbol+")");
+   }
+  }
   // Bare |i> remains undecided until its lexical binder is known. Explicit
   // |+i> keeps the phase-state meaning even inside an i-indexed sum.
   if(labelIndex=="i") {
@@ -661,8 +769,8 @@ class Parser {
    need(',');
   } while(true);
  }
- bool setOperatorAhead() const {return s.compare(p,3,"∪")==0 || s.compare(p,3,"∩")==0 || s.compare(p,3,"∖")==0 || s.compare(p,3,"∈")==0 || s.compare(p,3,"∉")==0;}
- bool startsAtom() { ws(); if(p == s.size() || setOperatorAhead() || word("and") || word("or") || word("xor") || word("not")) return false; unsigned char c=s[p]; return c=='\'' || c=='"' || c=='(' || c=='[' || c=='|' || (c=='<' && startsBra()) || std::isalnum(c) || c=='_' || c>=128; }
+ bool setOperatorAhead() const {return s.compare(p,3,"↦")==0 || s.compare(p,3,"≈")==0 || s.compare(p,3,"→")==0 || s.compare(p,3,"∪")==0 || s.compare(p,3,"∩")==0 || s.compare(p,3,"∖")==0 || s.compare(p,3,"∈")==0 || s.compare(p,3,"∉")==0;}
+ bool startsAtom() { ws(); if(p == s.size() || s.compare(p,3,"⋅")==0 || s.compare(p,2,"±")==0 || setOperatorAhead() || word("qtexcongruent") || word("qtexmodulus") || word("qpostmod") || word("pmod") || word("iff") || word("and") || word("or") || word("xor") || word("not")) return false; unsigned char c=s[p]; return c=='\'' || c=='"' || c=='(' || c=='[' || c=='|' || (c=='<' && startsBra()) || std::isalnum(c) || c=='_' || c>=128; }
  bool startsBra() {
   // A non-strict comparison cannot start a bra, even if its RHS has bars.
   if(s.compare(p,2,"<=")==0)return false;
@@ -715,6 +823,9 @@ class Parser {
   if(dots!=std::string::npos) {
    if(!dimension.empty() || expanded.find("...",dots+3)!=std::string::npos)
     throw std::runtime_error("Use one ellipsis in an indexed qubit register without an overall dimension.");
+   std::string firstBit=labelText(expanded.substr(0,dots));
+   if((firstBit=="0" || firstBit=="1") && labelText(expanded.substr(dots+3))==firstBit)
+    return "qtensorpow("+ket(firstBit)+",\"register width\")";
    // Parse endpoints as indexed names, retaining compound bounds as expressions.
    // Explicit trailing indices are redundant notation and must be consecutive.
    auto trim=[](const std::string &value) {size_t a=value.find_first_not_of(" \t\r\n"),b=value.find_last_not_of(" \t\r\n");return a==std::string::npos ? std::string() : value.substr(a,b-a+1);};
@@ -760,9 +871,96 @@ class Parser {
   return "";
  }
  std::string basisState(const std::string &label,const std::string &dimension="") {
+  if(label.find(" qpostmod ")!=std::string::npos)
+   throw std::runtime_error("A modular basis label requires an explicit register encoding.");
+  // TeX groups each sign in a product of Hadamard-basis states.
+  const std::string signs=labelText(label);
+  if(dimension.empty() && !signs.empty() && signs.size()%3==0) {
+   std::string product;
+   for(size_t i=0;i<signs.size();i+=3) {
+    if(signs[i]!='(' || (signs[i+1]!='+' && signs[i+1]!='-') || signs[i+2]!=')') {product.clear();break;}
+    if(++nodes>nodeLimit)throw std::runtime_error("Quantum expression is too complex.");
+    std::string factor=ket(signs.substr(i+1,1));
+    product=product.empty() ? factor : "qtensor("+product+","+factor+")";checkSize(product);
+   }
+   if(!product.empty())return product;
+  }
   std::string registerState=registerFamily(label,dimension);
   if(!registerState.empty())return registerState;
+  const size_t first=label.find_first_not_of(" \t\r\n"),last=label.find_last_not_of(" \t\r\n");
+  if(first!=std::string::npos && label[first]=='(' && label[last]==')') {
+   int level=0;bool tuple=false;
+   for(size_t i=first;i<=last;++i) {
+    if(label[i]=='(' || label[i]=='{' || label[i]=='[')++level;
+    else if(label[i]==')' || label[i]=='}' || label[i]==']') {
+     if(--level==0 && i!=last) {tuple=false;break;}
+    } else if(label[i]==',' && level==1)tuple=true;
+   }
+   if(tuple && !level)return basisState(label.substr(first+1,last-first-1),dimension);
+  }
+  // Top-level commas and tensor products separate registers. Commas inside
+  // a computed basis index, such as mod(k,3), remain function arguments.
+  std::vector<std::string> registers;size_t start=0;int nesting=0;
+  for(size_t k=0;k<label.size();++k) {
+   if(label[k]=='(' || label[k]=='[' || label[k]=='{')++nesting;
+   else if(label[k]==')' || label[k]==']' || label[k]=='}')--nesting;
+   else if((label[k]==',' || label[k]=='@') && nesting==0) {
+    size_t previous=k ? label.find_last_not_of(" \t\r\n",k-1) : std::string::npos;
+    if(label[k]=='@' && previous!=std::string::npos && label[previous]=='^')continue;
+    registers.push_back(label.substr(start,k-start));start=k+1;
+   }
+  }
+  if(!basisAxes.empty() && dimension.empty()) {
+   std::vector<std::string> coordinates=registers;
+   std::string tail=labelText(label.substr(start));
+   if(coordinates.empty() && basisAxes.size()>1 && tail.size()==basisAxes.size() &&
+      tail.find_first_not_of("0123456789")==std::string::npos) {
+    for(char digit:tail)coordinates.emplace_back(1,digit);
+   } else coordinates.push_back(tail);
+   for(auto &coordinate:coordinates)coordinate=labelText(coordinate);
+   if(std::all_of(coordinates.begin(),coordinates.end(),[](const std::string &v){
+     return !v.empty() && v.find_first_not_of("0123456789")==std::string::npos;
+   })) {
+    if(coordinates.size()!=basisAxes.size())throw std::runtime_error("Expected one numeric basis label per declared register.");
+    size_t index=0,size=1;
+    for(size_t k=0;k<basisAxes.size();++k) {
+     const auto &axis=basisAxes[k];
+     auto value=std::find(axis.begin(),axis.end(),coordinates[k]);
+     if(value==axis.end())throw std::runtime_error("Basis label is outside the declared register alphabet.");
+     index=index*axis.size()+size_t(value-axis.begin());size*=axis.size();
+    }
+    return "qbasis("+std::to_string(index)+","+std::to_string(size)+")";
+   }
+  }
+  if(!registers.empty()) {
+   if(!dimension.empty())throw std::runtime_error("A product register label cannot have one overall basis dimension; use separately dimensioned adjacent kets or bras.");
+   registers.push_back(label.substr(start));std::string state;
+   for(const auto &part:registers) {
+    if(++nodes>nodeLimit)throw std::runtime_error("Quantum expression is too complex.");
+    if(labelText(part).empty())throw std::runtime_error("Empty register in a product state label.");
+    std::string factor=basisState(part);
+    state=state.empty() ? factor : "qtensor("+state+","+factor+")";checkSize(state);
+   }
+   return state;
+  }
+  if(dimension.empty() && first!=std::string::npos && label.compare(first,3,"not")==0 && first+3<label.size() &&
+     (std::isspace(static_cast<unsigned char>(label[first+3])) || label[first+3]=='(')) {
+   const std::string bit=labelText(label.substr(first+3));
+   size_t begin=0,end=bit.size();
+   while(end>begin+1 && bit[begin]=='(' && bit[end-1]==')') {++begin;--end;}
+   if(end==begin+1) {
+    if(bit[begin]=='0' || bit[begin]=='1')return ket(bit[begin]=='0' ? "1" : "0");
+    if(std::isalpha(static_cast<unsigned char>(bit[begin])))
+     return "qcomputationalket(qoplus(qbitlabel(1,1),"+indexableLabel(bit.substr(begin,1))+"))";
+   }
+   throw std::runtime_error("A complemented ket label requires one bit or a single bit variable.");
+  }
   std::string familyLabel=labelText(label);size_t familyOpen=stateFamilyOpen(familyLabel);
+  if(dimension.empty()) {
+   std::string word,left,right;
+   for(unsigned char c:label)if(!std::isspace(c))word+=char(c);
+   if(boundPair(word,left,right))return "qtensor(qketstate("+left+"),qketstate("+right+"))";
+  }
   // Inside a sum, an indexed binder denotes a basis value rather than an
   // independently declared named-state family. Outside that lexical scope,
   // preserve the established state-family interpretation.
@@ -781,25 +979,6 @@ class Parser {
    }
    if(familyLabel[familyOpen]=='{')familyName.pop_back();
    if(dimension.empty())return count==1 ? "qstatecall(\""+familyName+"\","+argument+")" : "qstatecalls(\""+familyName+"\",vector("+argument+"))";
-  }
-  // Commas at the top level separate registers. Commas inside a computed
-  // basis index, such as mod(k,3), remain ordinary function arguments.
-  std::vector<std::string> registers;size_t start=0;int nesting=0;
-  for(size_t k=0;k<label.size();++k) {
-   if(label[k]=='(' || label[k]=='[')++nesting;
-   else if(label[k]==')' || label[k]==']')--nesting;
-   else if(label[k]==',' && nesting==0) {registers.push_back(label.substr(start,k-start));start=k+1;}
-  }
-  if(!registers.empty()) {
-   if(!dimension.empty())throw std::runtime_error("A comma-separated register label cannot have one overall basis dimension; use separately dimensioned adjacent kets or bras.");
-   registers.push_back(label.substr(start));std::string state;
-   for(const auto &part:registers) {
-    if(++nodes>nodeLimit)throw std::runtime_error("Quantum expression is too complex.");
-    if(labelText(part).empty())throw std::runtime_error("Empty register in a comma-separated state label.");
-    std::string factor=basisState(part);
-    state=state.empty() ? factor : "qtensor("+state+","+factor+")";checkSize(state);
-   }
-   return state;
   }
   if(dimension.empty()) {
    // Space-separated subscripted bit indices denote a computational register.
@@ -832,19 +1011,38 @@ class Parser {
     bool arithmetic=label.find_first_of("+-*/^()")!=std::string::npos &&
      compact.find_first_not_of("01+-")!=std::string::npos &&
      compact!="+i" && compact!="-i" && bellState(compact).empty();
-    if(!arithmetic)return ket(label);
+    bool wordXor=compact.find('#')!=std::string::npos && compact.find_first_not_of("01#")!=std::string::npos;
+    if(!arithmetic && !wordXor) {
+     std::string state=ket(label);
+     if(compact.size()==1 && state=="qketstate("+compact+")" && CALCULATOR &&
+        std::find(texIndices.begin(),texIndices.end(),compact)==texIndices.end()) {
+      // A scalar constant's ordinary spelling can also label an independent
+      // ket. Local state assignments keep their usual variable lookup.
+      Variable *variable=CALCULATOR->getActiveVariable(compact);
+      if(variable && variable->isKnown() && !variable->isLocal() && variable->representsScalar())
+       return "qnamedket("+indexableLabel(compact)+")";
+     }
+     if(binaryWordNotation && state.compare(0,10,"qketstate(")==0 && state.size()==12 &&
+        state[10]>='a' && state[10]<='z')return "qbinaryket("+state.substr(10);
+     return state;
+    }
     std::string outer=s;size_t outerPosition=p;s=label;p=0;
-    std::string index=expression();ws();
+    const bool previousXor=basisXorContext;basisXorContext=wordXor;
+    std::string index=expression();ws();basisXorContext=previousXor;
     if(p!=s.size())throw std::runtime_error("Invalid arithmetic basis index.");
     s=outer;p=outerPosition;
+    if(binaryWordNotation && wordXor)return "qbinaryket("+index+")";
     return "qcomputationalket("+index+")";
    }
    std::string outer=s;size_t outerPosition=p;s=label.substr(mark+1);p=0;
+   // TeX retains the tensor sign in a repeated bit such as |0^{\otimes n}>.
+   take('@');
    std::string count=unary();ws();
    if(p!=s.size())throw std::runtime_error("Group a compound repeated-register count, for example |0^(n+1)>.");
    s=outer;p=outerPosition;
    char bit=label[label.find_first_not_of(" \t\r\n")];
-   return "qtensorpow("+ket(std::string(1,bit))+","+count+")";
+   std::string factor=bit=='0' ? "qmatrix(2,1,vector(1,0))" : bit=='1' ? "qmatrix(2,1,vector(0,1))" : ket(std::string(1,bit));
+   return "qtensorpow("+factor+","+count+")";
   }
   // Explicit dimensions disambiguate evaluated decimal indices from binary
   // strings and named states. Reuse the parser's depth and node limits.
@@ -871,6 +1069,15 @@ class Parser {
   if(p==start || (p<s.size() && (s[p]=='.' || std::isalnum((unsigned char)s[p]))))throw std::runtime_error("Put a basis dimension expression in braces or parentheses.");
   return s.substr(start,p-start);
  }
+ std::string rangeEndpoint() {
+  ws();size_t begin=p;
+  std::string value=expression();
+  size_t end=p;
+  while(end>begin && std::isspace((unsigned char)s[end-1]))--end;
+  // A single gate letter in an integer endpoint denotes an index variable.
+  if(end==begin+1 && gates.count(s.substr(begin,1)))return indexableLabel(s.substr(begin,1));
+  return value;
+ }
  std::string binaryArgument() {
   if(!take('"'))return expression();
   std::string bits;
@@ -884,16 +1091,98 @@ class Parser {
   for(size_t j=0;j<bits.size();++j) {if(j)value+=',';value+=bits[j];}
   return value+")";
  }
+ // Recognize a weighted rank-one projector series only when every
+ // indexed ket matches its bra and both families share the summation index.
+ std::string spectralSeries() {
+  size_t at=p;
+  auto space=[&]() {while(at<s.size() && std::isspace((unsigned char)s[at]))++at;};
+  auto token=[&](const std::string &text) {space();if(s.compare(at,text.size(),text)!=0)return false;at+=text.size();return true;};
+  auto name=[&]() {
+   space();size_t start=at;
+   while(at<s.size() && (std::isalpha((unsigned char)s[at]) || (unsigned char)s[at]>=128))++at;
+   return s.substr(start,at-start);
+  };
+  auto index=[&](bool allowGroup=false) {
+   bool grouped=allowGroup && token("{");
+   space();size_t start=at;
+   while(at<s.size() && std::isdigit((unsigned char)s[at]))++at;
+   const bool numeric=at>start;
+   std::string value=numeric ? s.substr(start,at-start) : name();
+   if(grouped) {
+    space();
+    if(!numeric && value.size()==1 && at<s.size() && (s[at]=='-' || s[at]=='+')) {
+     char sign=s[at++];space();size_t digits=at;
+     while(at<s.size() && std::isdigit((unsigned char)s[at]))++at;
+     if(at==digits)return std::string();
+     value+=sign;value+=s.substr(digits,at-digits);
+    }
+    if(!token("}"))return std::string();
+   }
+   return value;
+  };
+  enum class Term {Scalar, Projector, Trace};
+  auto readTerm=[&](std::string &weight,std::string &state,std::string &slot,Term &kind) {
+   weight=name();if(weight.empty() || !token("_"))return false;
+   slot=index(true);if(slot.empty())return false;
+   bool traced=token("Tr") || token("tr");
+   if(traced && !token("("))return false;
+   if(!token("|")) {kind=Term::Scalar;return !traced;}
+   kind=traced ? Term::Trace : Term::Projector;
+   state=name();return !state.empty() && token("_") && index(true)==slot && token(">") &&
+    token("<") && name()==state && token("_") && index(true)==slot && token("|") && (!traced || token(")"));
+  };
+  std::string start,end,weight,state,slot,probe;
+  Term kind=Term::Projector;
+  if(token("qtexsum(")) {
+   start=index();if(!token(","))return "";end=index();if(!token(","))return "";
+   std::string binder=name();
+   if(binder.empty() || !token(")") || !readTerm(weight,state,slot,kind) || kind!=Term::Projector || slot!=binder)return "";
+   // The final bar may also start the fixed ket in an inner product.
+   std::string probeFamily=name();
+   if(!probeFamily.empty()) {
+    if(!token("_"))return "";
+    std::string probeIndex=index();
+    if(probeIndex.empty() || probeIndex==binder || !token(">"))return "";
+    probe="qnamedket("+indexableLabel(probeFamily+"_"+probeIndex)+")";
+   }
+  } else {
+   at=p;size_t before=s.find_last_not_of(" \t\r\n",p ? p-1 : 0);
+   if(p && before!=std::string::npos && s[before]!='=' && s[before]!='(' && s[before]!=',')return "";
+   if(!readTerm(weight,state,start,kind) || !token("+") || !(token("...") || token("…") || token("⋯")) || !token("+"))return "";
+   std::string finalWeight,finalState;
+   Term finalKind;
+   if(!readTerm(finalWeight,finalState,end,finalKind) || kind!=finalKind || weight!=finalWeight || state!=finalState)return "";
+  }
+  if(start.empty() || start.find_first_not_of("0123456789")!=std::string::npos || end.empty())return "";
+  if(end.find_first_not_of("0123456789")!=std::string::npos) {
+   if(!std::isalpha((unsigned char)end[0]))return "";
+   // index() admits offsets only after a single letter inside braces.
+   std::string dimension=end.substr(0,1);
+   if(std::string("nxyz").find(end[0])==std::string::npos)dimension=indexableLabel(dimension);
+   if(end.size()==1)end=dimension;
+   else {
+    if(end[1]!='+' && end[1]!='-')return "";
+    end=std::string(end[1]=='-' ? "qsub(" : "qadd(")+dimension+","+end.substr(2)+")";
+   }
+  }
+  space();if(at<s.size() && s[at]!=')' && s[at]!=',' && s[at]!='=' && s[at]!=']')return "";
+  p=at;
+  auto family=[&](const std::string &prefix){return "qindexedentries("+indexableLabel(prefix+"_")+","+start+","+end+",vector())";};
+  if(!probe.empty())return "qspectralaction("+family(weight)+","+family(state)+","+probe+")";
+  if(kind==Term::Scalar)return "qindexedsum("+indexableLabel(weight+"_")+","+start+","+end+",vector())";
+  return std::string(kind==Term::Trace ? "qspectraltracesum(" : "qspectralsum(")+family(weight)+","+family(state)+")";
+ }
  std::string atom() {
   if(++depth > 256 || ++nodes > nodeLimit) throw std::runtime_error("Quantum expression exceeds the nesting or complexity limit.");
-  ws(); std::string a;int kind=0;
+  ws(); std::string a=spectralSeries();int kind=0;
+  if(!a.empty()) {--depth;diracKind=0;return a;}
   if(p<s.size() && (s[p]=='"' || s[p]=='\'')) {
    size_t start=p;char quote=s[p++];
    while(p<s.size() && s[p]!=quote)++p;
    if(p==s.size())throw std::runtime_error("Unclosed quoted quantum symbol.");
    ++p;a=s.substr(start,p-start);
   }
-  else if(take('(')) { a="("+expression()+")"; need(')'); }
+  else if(take('(')) { a="("+expression(true)+")"; need(')'); }
   else if(take('[')) {
    const bool matrixEntries=nextMatrixEntries;
    nextMatrixEntries=false;
@@ -906,8 +1195,8 @@ class Parser {
     const unsigned outerNodes=nodes,outerLimit=nodeLimit;
     nodes=0;nodeLimit=512;
     std::string value=expression();
-    matrixEntryNodes+=nodes;
-    if(matrixEntryNodes>4096)throw std::runtime_error("Quantum matrix entries exceed the complexity limit.");
+    literalEntryNodes+=nodes;
+    if(literalEntryNodes>4096)throw std::runtime_error("Quantum matrix entries exceed the complexity limit.");
     nodes=outerNodes;nodeLimit=outerLimit;
     return value;
    };
@@ -968,7 +1257,7 @@ class Parser {
     else if(c=='|' && plainDepth==0) {plainClosing=k;break;}
    }
    bool explicitCollection=false;
-   for(const char *prefix:{"unique(","select(","qbitstrings(","vector(","qset(","qindexrange(","qcartesian(","qcartesianpower(","qsetimage(","qsetfilter("})
+   for(const char *prefix:{"unique(","select(","qbitstrings(","vector(","qset(","qindexrange(","qfunctionrange(","qpreimage(","qcartesian(","qcartesianpower(","qsetimage(","qsetfilter("})
     explicitCollection=explicitCollection || s.compare(p,std::string(prefix).size(),prefix)==0;
    if(plainClosing!=std::string::npos && !explicitCollection) {
     s[plainClosing]=')';std::string value=expression();ws();
@@ -1023,6 +1312,7 @@ class Parser {
    }
   }
   else if(take('<')) {
+   bool followsKet=lastKetEnd<=p-1 && s.find_first_not_of(" \t\r\n)*",lastKetEnd)==p-1;
    bool vectorized=take('<');
    size_t b=p; p=labelEnd('|',p); if(p==std::string::npos) throw std::runtime_error("Unclosed bra.");
    std::string left=s.substr(b,p-b); ++p; std::string dimension=vectorized ? "" : dimensionSuffix(); bool compact=false;
@@ -1047,7 +1337,8 @@ class Parser {
    size_t end=labelEnd('>',p), bar=labelEnd('|',p);
    if(end!=std::string::npos && (bar==std::string::npos || end<bar)) {
     std::string rawLabel=s.substr(p,end-p), label=labelText(rawLabel); bool valid=!label.empty();
-    if(label!="+" && label!="-" && label!="+i" && label!="-i") for(unsigned char c:label) if(c<128 && !std::isalnum(c) && c!='_' && c!='+' && c!='-' && c!=',') valid=false;
+    if(label!="+" && label!="-" && label!="+i" && label!="-i") for(unsigned char c:label) if(c<128 && !std::isalnum(c) && c!='_' && c!='+' && c!='-' && c!=',' && (vectorized || c!='@')) valid=false;
+    if(!vectorized && (label=="0...0" || label=="1...1"))valid=true;
     size_t suffix=end+1;while(suffix<s.size() && std::isspace((unsigned char)s[suffix]))++suffix;
     if(!vectorized && (!dimension.empty() || (suffix<s.size() && s[suffix]=='_')))valid=!label.empty();
     if(!vectorized && repeatedRegister(rawLabel)!=std::string::npos)valid=true;
@@ -1091,7 +1382,7 @@ class Parser {
      else if(c==')' || c==']') {if(nesting==0)break;--nesting;}
      else if(nesting==0) {
       if(c=='|' && k>start) {closing=k;break;}
-      if(c=='<' || c=='>' || c==',' || c==';')break;
+      if(c=='<' || c=='>' || c=='=' || c==',' || c==';')break;
      }
     }
     std::string body=closing==std::string::npos ? "" : labelText(s.substr(start,closing-start));
@@ -1100,7 +1391,25 @@ class Parser {
     // operator between this bra and that ket; leave it to product/additive.
     bool unfinishedOperator=!body.empty() && std::string("+-*/@#^").find(body.back())!=std::string::npos;
     if(body.size()>=2 && body.compare(body.size()-2,2,"^*")==0)unfinishedOperator=false; // Conjugation is postfix.
-    if(!body.empty() && !unfinishedOperator && body!="+" && body!="-" && std::string("*/@#~`?^").find(body[0])==std::string::npos) {
+    // After a dyad, a leading additive sign starts the next summand.
+    // In a standalone matrix element it may instead sign the operator.
+    bool nextSummand=false;
+    if(followsKet && !body.empty() && (body.front()=='+' || body.front()=='-')) {
+     size_t end=labelEnd('>',closing+1);
+     if(end!=std::string::npos) {
+      size_t next=s.find_first_not_of(" \t\r\n",end+1);
+      if(next!=std::string::npos && s[next]=='_') {
+       ++next;
+       if(next<s.size() && s[next]=='(') {
+        size_t level=1;++next;
+        while(next<s.size() && level) {if(s[next]=='(')++level;else if(s[next]==')')--level;++next;}
+       } else while(next<s.size() && (std::isalnum((unsigned char)s[next]) || (unsigned char)s[next]>=128))++next;
+      }
+      next=s.find_first_not_of(" \t\r\n*(",next);
+      nextSummand=next!=std::string::npos && s[next]=='<';
+     }
+    }
+    if(!body.empty() && !nextSummand && !unfinishedOperator && body!="+" && body!="-" && std::string("*/@#~`?^").find(body[0])==std::string::npos) {
      // Use this parser (and its shared nesting/node budget), with a temporary
      // terminator, instead of recursively creating an unrestricted parser.
      s[closing]=')';std::string op=expression();
@@ -1122,7 +1431,11 @@ class Parser {
       std::string nextState=take('>') ? operatorState(nextLabel) : basisState(nextLabel,dimensionSuffix());
       state="qtensor("+state+","+nextState+")";
      }
-     a="qmul(qmul("+a+","+op+"),"+state+")";kind=0;
+     // Between a bra and a ket the implicit identity acts in their shared
+     // space. Their ordinary inner product already checks the dimensions.
+     if(op=="qimplicitidentity()")a="qmul("+a+","+state+")";
+     else a="qmul(qmul("+a+","+op+"),"+state+")";
+     kind=0;
     }
    }
   }
@@ -1146,8 +1459,38 @@ class Parser {
    }
    if(b==p) throw std::runtime_error("Expected a quantum expression at byte "+std::to_string(p+1));
    a=s.substr(b,p-b); ws();
+   // Read juxtaposed size variables one atom at a time, so in nm^2 the
+   // exponent belongs only to m. Normal atom accounting bounds expansion.
+   if(costContext && a.size()>1 && a.find_first_not_of("nmk")==std::string::npos) {
+    p=b+1;a.resize(1);
+   }
+   // A spaced parenthesis after an indexed uppercase factor can group the
+   // operand of a matrix product. Keep adjacent call syntax for named gates.
+   const bool groupedFactor=a!="U_1" && a!="U_2" && a!="U_3" && a.size()>2 && a[0]>='A' && a[0]<='Z' && a[1]=='_' &&
+    a.find_first_not_of("0123456789",2)==std::string::npos && p>b+a.size();
+   // Scalar mode reads juxtaposed Latin letters as a product. Return one
+   // atom at a time so a power on the last letter keeps its usual precedence.
+   bool scalarLetter=false;
+   if(scalarNotation && !numericToken && a!="infinity" && a!="undefined" && a!="true" && a!="false") {
+    const size_t suffix=a.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ");
+    const bool indexed=suffix!=std::string::npos && suffix>1 && a[suffix]=='_';
+    const bool numbered=suffix!=std::string::npos && suffix>0 && std::isdigit(static_cast<unsigned char>(a[suffix]));
+    const bool namedCall=a.size()>1 && p<s.size() && s[p]=='(' &&
+                         (quantumSignatures.count(a) || !CALCULATOR || CALCULATOR->getActiveFunction(a));
+    if(!namedCall && (suffix==std::string::npos || indexed || numbered)) {
+     // Both Unicode pi and TeX pi reach this point as the reserved token pi.
+     // Keep it whole even when immediately followed by another factor.
+     const bool pi=a.compare(0,2,"pi")==0;
+     size_t length=pi ? 2 : 1;
+     if(a.size()>length) {p=b+length;a.resize(length);}
+     scalarLetter=!pi;
+    }
+   }
    bool indexedScalar=false;
-   if(!numericToken && a.back()=='_' && take('{')) {
+   if(scalarLetter || (!updateVariable.empty() && a==updateVariable)) {
+    a=indexableLabel(a);indexedScalar=true;
+   }
+   else if(!numericToken && a.back()=='_' && take('{')) {
     std::string index=expression();need('}');
     a="qindexedlabel("+indexableLabel(a)+","+index+","+indexableLabel("")+")";
     indexedScalar=true;
@@ -1168,26 +1511,66 @@ class Parser {
     a=binaryNumeral(a);ws();
     if(p<s.size() && (s[p]=='_' || s.compare(p,std::string("₂").size(),"₂")==0))throw std::runtime_error("A binary numeral cannot have a second radix subscript.");
    }
-   if(a=="and" || a=="or" || a=="not" || (a=="xor" && (p==s.size() || s[p]!='(')))throw std::runtime_error("Expected an operand; group a logical predicate when using it in arithmetic.");
+   if(a=="qtexdegrees")throw std::runtime_error("A degree sign requires a preceding angle.");
+   if(a=="qtexpercent")throw std::runtime_error("A percentage requires a preceding value.");
+   if(a=="iff" || a=="and" || a=="or" || a=="not" || (a=="xor" && (p==s.size() || s[p]!='(')))throw std::runtime_error("Expected an operand; group a logical predicate when using it in arithmetic.");
    // A scalar prefix is its own token so powers/daggers bind to the gate:
    // iY^2 means i*(Y^2), while (iY)^2 squares the entire product.
    // Match complete gate names first, notably iSWAP.
    if(a.size()>1 && a[0]=='i' && gates.find(a)==gates.end() && gates.find(a.substr(1))!=gates.end()) {p=b+1;a="i";}
+   // With a suffix, the final letter is a separate powered/adjointed gate.
+   size_t suffix=s.find_first_not_of(" \t\r\n",p);
+   if(a.size()>1 && a.find_first_not_of("XYZ")==std::string::npos && suffix!=std::string::npos &&
+      std::string("^~?`").find(s[suffix])!=std::string::npos) {p=b+1;a.resize(1);}
    if(a.compare(0,4,"SUM_")==0) {
     std::string dimension=a.substr(4);
     if(dimension.empty() || dimension.find_first_not_of("0123456789")!=std::string::npos) throw std::runtime_error("SUM subscripts require an integer dimension; use SUM(d) for an expression.");
     a="qsumgate("+dimension+","+dimension+")";
    }
-   else if(gates.find(a)!=gates.end()) { a=gates.at(a); }
+   else if(gates.find(a)!=gates.end()) {
+    bool boundLetter=a.size()==1 && (texIndexDeclaration ||
+     std::find(texIndices.begin(),texIndices.end(),a)!=texIndices.end());
+    if(!boundLetter)
+     a=std::find(declaredGates.begin(),declaredGates.end(),a)!=declaredGates.end() ? "'"+a+"'" : gates.at(a);
+   }
    // A numeric token followed by parentheses is an adjacent factor, not a
    // function call. Let product() bind it after any power of that token.
-   else if(!numericToken && !indexedScalar && take('(')) {
+   // In quantum notation rho is a density-matrix symbol. Let product()
+   // read the following group so the library cannot resolve rho as the plastic constant.
+   else if(a=="ρ" && p<s.size() && s[p]=='(')a="qoperatorref("+indexableLabel(a)+")";
+   else if(!numericToken && !indexedScalar && !groupedFactor && !(costContext && (a=="n" || a=="m" || a=="k")) && take('(')) {
+    const size_t operandStart=p;
     std::string publicName=a, name=a; if(name=="dagger" || name=="adjoint") name="qdag";
+    // A copied integer list can have 1,024 entries. Read flat literal data
+    // directly and retain the normal expression budget for computed entries.
+    if(name=="vector") {
+     size_t pos=p,count=0;
+     while(pos<s.size() && count<1024) {
+      while(pos<s.size() && std::isspace((unsigned char)s[pos]))++pos;
+      if(pos<s.size() && s[pos]=='-')++pos;
+      size_t begin=pos;
+      while(pos<s.size() && s[pos]>='0' && s[pos]<='9')++pos;
+      if(pos==begin || (s[begin]=='0' && pos>begin+1))break;
+      ++count;
+      while(pos<s.size() && std::isspace((unsigned char)s[pos]))++pos;
+      if(pos<s.size() && s[pos]==')') {
+       if(count>=256) {
+        literalEntryNodes+=count;
+        if(literalEntryNodes>4096)throw std::runtime_error("Quantum literal entries exceed the complexity limit.");
+        a="vector("+s.substr(p,pos-p)+")";p=pos+1;
+        --depth;diracKind=0;checkSize(a);return a;
+       }
+       break;
+      }
+      if(pos==s.size() || s[pos++]!=',')break;
+     }
+    }
     if(name=="J_x" || name=="Jₓ") name="Jx";
     if(name=="J_y") name="Jy";
     if(name=="J_z") name="Jz";
     if(name=="J₊") name="Jplus";
     if(name=="J₋") name="Jminus";
+    if(name=="RX" || name=="RY" || name=="RZ")name[1]=std::tolower((unsigned char)name[1]);
     if(name=="CRX" || name=="CR_x" || name=="CR_{x}") name="CRx";
     if(name=="CRY" || name=="CR_y" || name=="CR_{y}") name="CRy";
     if(name=="CRZ" || name=="CR_z" || name=="CR_{z}") name="CRz";
@@ -1198,6 +1581,11 @@ class Parser {
      for(char &axis:axes) axis=std::tolower((unsigned char)axis);
      if(axes=="x" || axes=="y" || axes=="z" || axes=="xx" || axes=="yy" || axes=="zz" || axes=="zx") name="R"+axes;
     }
+    if(name=="checkaction")name="qcheckaction";
+    if(name=="binarytail")name="qbinarytail";
+    if(name=="binaryfraction")name="qbinaryfraction";
+    if(name=="basislist")name="qbasiskets";
+    else if(name=="basisset")name="qbasisketset";
     if(name=="matrix")name="qmatrix";
     if(name=="identity")name="qidentity";
     if(name=="tr" || name=="Tr" || name=="trace") name="qtrace";
@@ -1217,6 +1605,9 @@ class Parser {
     if(name=="compact_dimension")name="qcompactdimension";
     if(name=="compact_distance")name="qcompactdistance";
     if(name=="compact_syndrome")name="qcompactsyndrome";
+    if(name=="compact_correction")name="qcompactcorrection";
+    if(name=="compact_is_stabilizer")name="qcompactisstabilizer";
+    if(name=="compact_logicals")name="qcompactlogicals";
     if(name=="stabilizer_projector")name="qstabilizerprojector";
     if(name=="stabilizer_dimension")name="qstabilizerdimension";
     if(name=="stabilizer_distance")name="qstabilizerdistance";
@@ -1227,6 +1618,12 @@ class Parser {
     if(name=="css_state")name="qcssstate";
     if(name=="css_encoder")name="qcssencoder";
     if(name=="bitvalue")name="qbitvalue";
+    if(name=="bitword")name="qbitword";
+    if(name=="residues")name="qresidues";
+    if(name=="invertible_residues")name="qunitsmod";
+    if(name=="recoverphase")name="qrecoverphase";
+    if(name=="integergcd")name="qintegergcd";
+    if(name=="geosum")name="qgeometricsum";
     if(name=="density") name="qdensity";
     if(name=="bloch") name="qbloch";
     if(name=="povm" || name=="instrument" || name=="measurementvalid" || name=="outcomelabels" || name=="effects" || name=="ensemble" || name=="ensembleaverage" || name=="ensemblevalid" || name=="probabilities" || name=="branches" || name=="poststate" || name=="naimark")name="q"+name;
@@ -1257,7 +1654,9 @@ class Parser {
     if(name=="spectralnorm") name="qspectralnorm";
     if(name=="frobeniusnorm") name="qfrobeniusnorm";
     if(name=="expect") name="qexpect";
-    if(name=="heigenvalues" || name=="heigenvectors") name="q"+name;
+    if(name=="heigenvalues" || name=="heigenvectors" || name=="hgeigenvalues" || name=="hgeigenvectors") name="q"+name;
+    if(name=="hgeigenvalues_reg") name="qhgeigenvaluesreg";
+    if(name=="hgeigenvectors_reg") name="qhgeigenvectorsreg";
     if(name=="purity") name="qpurity";
     if(name=="entropy") name="qentropy";
     if(name=="schmidt_coeffs") name="qschmidt";
@@ -1281,12 +1680,14 @@ class Parser {
     if(name=="feedforward") name="qfeedforward";
     if(name=="tensorpow") name="qtensorpow";
     if(name=="tensorproduct") name="qtensorproduct";
+    if(name=="familyat") name="qfamilyat";
     if(name=="indexrange") name="qindexrange";
     if(name=="sumset") name="qsumset";
     if(name=="member") name="qmember";
     if(name=="bitstrings") name="qbitstrings";
     if(name=="cartesian")name="qcartesian";
     if(name=="cartesianpower")name="qcartesianpower";
+    if(name=="wordpower")name="qwordpower";
     if(name=="setimage")name="qsetimage";
     if(name=="setfilter")name="qsetfilter";
     if(name=="union")name="qsetunion";
@@ -1363,9 +1764,45 @@ class Parser {
      if(p==s.size()) throw std::runtime_error("Unclosed Pauli label.");
      std::string label=labelText(s.substr(begin,p-begin)); if(quote) ++p; need(')');
      a=pauliLabelExpression(label,name=="compact_pauli");
-    } else if(name=="qsubsystems") {
+    } else if(name=="qindexrange") {
+     std::string first=rangeEndpoint();need(',');std::string last=rangeEndpoint();need(')');
+     a="qindexrange("+first+","+last+")";
+    } else if(name=="basislabels") {
+     auto previous=std::move(basisAxes);basisAxes.clear();
+     need('[');size_t dimension=1;
+     do {
+      need('[');std::vector<std::string> axis;
+      do {
+       ws();size_t begin=p;while(p<s.size() && s[p]>='0' && s[p]<='9')++p;
+       if(p==begin)throw std::runtime_error("Expected a numeric register label.");
+       std::string value=s.substr(begin,p-begin);
+       if(value.size()>1 && value.front()=='0')throw std::runtime_error("Write each numeric register label without leading zeros.");
+       if(std::find(axis.begin(),axis.end(),value)!=axis.end())throw std::runtime_error("Register labels must be distinct.");
+       axis.push_back(value);
+       if(axis.size()>1024/dimension)throw std::runtime_error("The declared basis exceeds 1024 states.");
+      } while(take(','));
+      need(']');dimension*=axis.size();basisAxes.push_back(std::move(axis));
+      if(basisAxes.size()>32)throw std::runtime_error("At most 32 basis registers are supported.");
+     } while(take(','));
+     need(']');need(',');a=expression();need(')');basisAxes=std::move(previous);
+    } else if(name=="matrixcontext") {
+     std::string label=expression();need(',');
+     if(label.size()<3 || label.front()!='"' || label.back()!='"')throw std::runtime_error("Expected a quoted matrix name.");
+     const std::string symbol=label.substr(1,label.size()-2);
+     std::string rows=expression();need(',');std::string columns=expression();need(',');
+     std::string property=expression();need(',');
+     bool general=property=="\"general\"",gate=gates.count(symbol)!=0;
+     if(!general && rows!=columns)throw std::runtime_error("An operator property requires a square matrix.");
+     if(gate)declaredGates.push_back(symbol);
+     std::string body=expression();need(')');
+     if(gate)declaredGates.pop_back();
+     std::string function=general ? "matrixassume" : "operatorassume";
+     if(gate)function="qgate"+function;
+     a=function+"("+body+","+label+","+rows+","+(general ? columns : property)+")";
+    } else if(name=="qsubsystems" || name=="qptraceselect" || name=="qptraceregisters") {
      std::string state=expression();need(',');std::string labels=subsystemLabels(true);need(',');
-     std::string dimensions=expression();need(')');a=name+"("+state+","+labels+","+dimensions+")";
+     std::string argument=expression();
+     need(')');a=name+"("+state+","+labels+","+argument+")";
     } else if(name=="qschmidt" || name=="qptrace" || name=="qptranspose" || name=="qpermute" || name=="qnegativity" || name=="qlognegativity") {
      std::string state=expression(); need(',');size_t selectorStart=p;unsigned selectorNodes=nodes;
      bool keywordLabels=false;
@@ -1390,10 +1827,27 @@ class Parser {
     } else if(name=="qtexregistersum" || name=="qtexgroupregistersum") {
      const bool grouped=name=="qtexgroupregistersum";
      std::vector<std::string> args;
-     for(unsigned k=0;k<5;++k) {if(k)need(',');args.push_back(expression());}
+     size_t alphabetStart=p;
+     args.push_back(expression());
+     if(binaryOracles && groupedToken(s,alphabetStart,p,"Σ"))args[0]="qset(vector(0,1))";
+     for(unsigned k=1;k<5;++k) {need(',');args.push_back(expression());}
      need(grouped ? ',' : ')');std::string body=grouped ? expression() : product();
      if(grouped)need(')');
      a="qregistersum("+body+","+args[0]+","+args[2]+","+args[3]+","+withoutLabelMarkers(args[4])+","+args[1]+",vector())";
+    } else if(name=="qtexlimit" || name=="qtexgrouplimit") {
+     const bool grouped=name=="qtexgrouplimit";
+     std::string point=expression();need(',');
+     std::string direction=expression();need(',');
+     texIndexDeclaration=true;std::string variable=expression();texIndexDeclaration=false;
+     need(grouped ? ',' : ')');
+     texIndices.push_back(withoutLabelMarkers(variable));
+     std::string body=grouped ? expression() : product();
+     texIndices.pop_back();if(grouped)need(')');
+     std::vector<std::string> args={body,point,variable};
+     scopeIndex("qtexlimit",args);
+     // The approach variable is scalar, so its bars denote absolute value.
+     replaceAll(args[0],"qbars("+args[2]+")","abs("+args[2]+")");
+     a="limit("+args[0]+","+args[1]+","+args[2]+","+direction+")";
     } else if(name=="qtexgrouptensorseries") {
      std::vector<std::string> args;
      args.push_back(expression());need(',');args.push_back(expression());need(',');
@@ -1408,19 +1862,49 @@ class Parser {
      const bool grouped=name.compare(0,9,"qtexgroup")==0;
      const std::string operation=name.substr(grouped ? 9 : 4);
      std::vector<std::string> args;
-     args.push_back(expression());need(',');
+     size_t domainStart=p;
+     args.push_back(expression());
+     if(operation=="sumset" && binaryOracles && groupedToken(s,domainStart,p,"Σ"))args[0]="qset(vector(0,1))";
+     need(',');
      if(operation!="sumset"){args.push_back(expression());need(',');}
      // A new multi-letter binder is a declaration, even if its letters are
      // indices in an enclosing sum. Its body then shadows those spellings.
-     texIndexDeclaration=true;args.push_back(expression());texIndexDeclaration=false;
+     bool shared=(operation=="sum" || operation=="sumset") && take('[');
+     std::vector<std::string> indices;
+     texIndexDeclaration=true;
+     do {
+      std::string index=expression();
+      if(shared) {
+       std::string letter=withoutLabelMarkers(index);
+       if(letter.size()!=1 || !std::isalpha((unsigned char)letter[0]) ||
+          std::find(indices.begin(),indices.end(),index)!=indices.end())
+        throw std::runtime_error("Shared summation indices must be distinct letters.");
+      }
+      indices.push_back(index);
+     } while(shared && take(','));
+     texIndexDeclaration=false;
+     if(shared)need(']');
      need(grouped ? ',' : ')');
-     texIndices.push_back(withoutLabelMarkers(args.back()));
-     std::string body=grouped ? expression() : product();texIndices.pop_back();
+     for(const auto &index:indices)texIndices.push_back(withoutLabelMarkers(index));
+     std::string body=grouped ? expression() : product();
+     texIndices.resize(texIndices.size()-indices.size());
      if(grouped)need(')');
+     name=operation=="sum" ? "qsum" : operation=="prod" ? "product" : operation=="bigotimes" ? "qtensorproduct" : operation=="bigoplus" ? "qblocksum" : "qsumset";
      args.insert(args.begin(),body);
-     name=operation=="sum" ? "sum" : operation=="prod" ? "product" : operation=="bigotimes" ? "qtensorproduct" : operation=="bigoplus" ? "qblocksum" : "qsumset";
-     scopeIndex(name,args);if(name=="sum")name="qsum";
-     a=name+"(";for(size_t k=0;k<args.size();++k){if(k)a+=",";a+=args[k];checkSize(a);}a+=")";
+     args.push_back("");
+     // Bind every index in the body before adding any bounds. A shared
+     // domain can reference a variable from an enclosing sum of the same name.
+     for(auto &index:indices) {
+      args.back()=index;
+      scopeIndex(name,args);
+      index=args.back();
+     }
+     a=args.front();
+     for(auto it=indices.rbegin();it!=indices.rend();++it) {
+      a=name+"("+a;
+      for(size_t k=1;k+1<args.size();++k)a+=","+args[k];
+      a+=","+*it+")";checkSize(a);
+     }
     } else if(name=="qnorm") {
      std::string operand=expression();
      if(take(','))a="qschatten("+operand+","+expression()+")";else a="qnorm("+operand+")";
@@ -1445,6 +1929,16 @@ class Parser {
      if(take(',')) {std::string wire=expression();a="qblochsub("+state+","+wire+")";}
      else a="qbloch("+state+")";
      need(')');
+    } else if(name=="qringexpr") {
+     std::string modulus=expression();need(',');
+     std::string previous=ringModulus;ringModulus=modulus;
+     bool previousScalar=scalarNotation;scalarNotation=true;
+     std::string value=setUnion();
+     scalarNotation=previousScalar;ringModulus=previous;need(')');
+     if(value.find("qcompare(")!=std::string::npos || value.find("qequalchain(")!=std::string::npos ||
+        value.find("&&")!=std::string::npos || value.find("||")!=std::string::npos)
+      throw std::runtime_error("A residue-ring equation requires arithmetic on both sides.");
+     a="qmodpower("+value+",1,"+modulus+")";
     } else if(name=="qbitvalue") {
      a="qbitvalue("+binaryArgument()+")";need(')');
     } else if(name=="qbitdot" || name=="qbitxor") {
@@ -1554,13 +2048,38 @@ class Parser {
      std::string co="cos("+theta+")", si="-i*sin("+theta+")";
      a="[1,0,0,0;0,"+co+","+si+",0;0,"+si+","+co+",0;0,0,0,exp(-i*"+phi+")]";
     } else if(name=="U" || name=="U3" || name=="U2" || name=="U1") {
+     const size_t argumentStart=p;
      std::string theta="0", phi="0", lambda;
-     if(name=="U" || name=="U3") {theta="("+expression()+")"; need(',');}
-     else if(name=="U2") theta="(pi/2)";
-     if(name!="U1") {phi="("+expression()+")"; need(',');}
-     lambda="("+expression()+")"; need(')');
-     std::string co="cos("+theta+"/2)", si="sin("+theta+"/2)";
-     a="["+co+",-exp(i*"+lambda+")*"+si+";exp(i*"+phi+")*"+si+",exp(i*("+phi+"+"+lambda+"))*"+co+"]";
+     if(name=="U" || name=="U3")theta="("+expression()+")";
+     // A spaced U with one grouped operand applies a lesson-defined unitary.
+     if(name=="U" && std::isspace((unsigned char)s[b+1]) && take(')')) {
+      // For an unsized |0><0|, the input width of U determines the
+      // ancillary register. Explicitly dimensioned kets keep their width.
+      const std::string literal=labelText(s.substr(argumentStart,p-argumentStart));
+      std::string projector=literal.substr(0,literal.find('@'));
+      projector.erase(std::remove(projector.begin(),projector.end(),'('),projector.end());
+      projector.erase(std::remove(projector.begin(),projector.end(),')'),projector.end());
+      if((projector=="|0><0|" || projector=="|0>*<0|") && theta.compare(0,9,"(qtensor(")==0) {
+       // The parsed left operand contains only the two literal zero states.
+       size_t split=9;int nested=0;
+       for(;split<theta.size();++split) {
+        const char c=theta[split];
+        if(c=='(' || c=='[')++nested;
+        else if(c==')' || c==']')--nested;
+        else if(c==',' && nested==0)break;
+       }
+       if(split<theta.size()-2)
+        theta="qinitialdensity("+indexableLabel("U")+","+theta.substr(split+1,theta.size()-split-3)+")";
+      }
+      a="qmul("+indexableLabel("U")+","+theta+")";
+     } else {
+      if(name=="U" || name=="U3")need(',');
+      if(name=="U2")theta="(pi/2)";
+      if(name!="U1") {phi="("+expression()+")"; need(',');}
+      lambda="("+expression()+")"; need(')');
+      std::string co="cos("+theta+"/2)", si="sin("+theta+"/2)";
+      a="["+co+",-exp(i*"+lambda+")*"+si+";exp(i*"+phi+")*"+si+",exp(i*("+phi+"+"+lambda+"))*"+co+"]";
+     }
     } else if(name=="Rx" || name=="Ry" || name=="Rz" || name=="P" || name=="CRx" || name=="CRy" || name=="CRz" || name=="CP") {
      bool controlled=name[0]=='C'; if(controlled) name=name.substr(1);
      std::string theta="("+expression()+")"; need(')');
@@ -1573,17 +2092,35 @@ class Parser {
     } else {
     std::vector<std::string> args;
     const bool compact=name=="qscalarproductsum";
+    bool previousCostContext=costContext;
+    const bool costScope=costContext || publicName=="O" || publicName=="cost";
+    costContext=costScope;
     const bool protectPrefixes=compact || scalarProductDepth;
     if(compact)++scalarProductDepth;
     if(!take(')')) {
-     args.push_back(expression());
-     while(take(',')) {
+     do {
       ws();
       if(name=="qmatrix" && args.size()==2 && p<s.size() && s[p]=='[' && !parsingMatrixEntries)nextMatrixEntries=true;
-      args.push_back(expression());
-     }
+      // Match a formal cost or parameter using the same spelling as the
+      // original bound. The replacement value has its own ordinary scope.
+      costContext=costScope || (name=="replace" && args.size()==1 &&
+       (args[0].find("qbigorder(")!=std::string::npos || args[0].find("qcostcall(")!=std::string::npos ||
+        args[0].find("qcostparam(")!=std::string::npos));
+      size_t start=p;
+      std::string argument=expression();
+      // A bare S used as a set binding matches the label in |S>.
+      if(setNotation && (name=="replace" || name=="qreplace") && groupedToken(s,start,p,"S"))
+       argument=indexableLabel("S");
+      if(!args.empty() && (name=="qeventprob" || name=="qjointprob" || name=="qconditionalprob")) {
+       std::string token=s.substr(start,1);
+       if(!token.empty() && std::isalpha((unsigned char)token[0]) && groupedToken(s,start,p,token))
+        argument=std::string(1,outcomeIndexMarker)+"\""+token+"\"";
+      }
+      args.push_back(argument);
+     } while(take(','));
      need(')');
     }
+    costContext=previousCostContext;
     if(compact)--scalarProductDepth;
     if(protectPrefixes) {
      auto protect=[&](size_t index) {
@@ -1592,7 +2129,7 @@ class Parser {
      if(compact) {protect(0);protect(1);}
      else if(name=="qindexedlabel") {protect(0);protect(2);}
      else if(name=="qregistersum")protect(4);
-     else if(name=="qstatecall" || name=="qstatecalls" || name=="qindexedcolumn" || name=="qindexedmatrix" || name=="qindexedcoefficient" || name=="qregisterfamily")protect(0);
+     else if(name=="qoutcome" || quantumHasIndexedNameArgument(name))protect(0);
     }
     // Preserve the established optional multiset argument for vector callers.
     if(args.size()==3 && (name=="qsetunion" || name=="qsetintersect" || name=="qsetdiff")) {
@@ -1613,19 +2150,105 @@ class Parser {
      }
      args[0]="vector("+body+")";
     }
+    if(name=="floor" && args.size()==1 && (args[0].compare(0,5,"log2(")==0 || args[0].compare(0,11,"qbinarylog(")==0)) {
+     size_t start=args[0].find('(')+1;
+     args[0]=args[0].substr(start,args[0].size()-start-1);name="qfloorlog2";
+    }
+    const bool indexedOperator=name.size()==3 && name[1]=='_' && std::isalpha(static_cast<unsigned char>(name[2])) &&
+     (!CALCULATOR || !CALCULATOR->getActiveFunction(name));
+    if(name!="O" && (name.size()==1 || indexedOperator) && name[0]>='A' && name[0]<='Z' && args.size()==1 &&
+       (args[0].find("qketstate(")!=std::string::npos || args[0].find("qcomputationalket(")!=std::string::npos ||
+        (indexedOperator && lastKetEnd!=std::string::npos && lastKetEnd>operandStart))) {
+     auto operand=indexableLabel(name);
+     args.insert(args.begin(),indexedOperator ? "qoperatorref("+operand+")" : operand);name="qmul";
+    }
+    if(args.size()==1 && name.size()>2 && (name[0]=='f' || name[0]=='g' || name[0]=='h') &&
+       name[1]=='_' && name.find_first_not_of("0123456789",2)==std::string::npos) {
+     args.insert(args.begin(),indexableLabel(name));name="qfiniteapply";
+    }
+    if(publicName=="O")name="qbigorder";
+    if(name=="p" && args.size()==2 && !costContext)name="qprobabilitycall";
+    if(setNotation && name=="p" && args.size()==1 && !costContext) {
+     args.insert(args.begin(),indexableLabel(name));name="qfiniteapply";
+    }
+    if((binaryWordNotation || binaryOracles) && name=="OR") {
+     if(args.size()!=1)throw std::runtime_error("OR requires one binary word.");
+     const std::string &digits=args[0];
+     if(!digits.empty() && digits.find_first_not_of("01")==std::string::npos) {
+      if(digits.size()>1024)throw std::runtime_error("A binary word supports at most 1024 bits.");
+      args[0]="qbitlabel("+binaryNumeral(digits)+","+std::to_string(digits.size())+")";
+     }
+     name="qwordor";
+    }
+    const bool oracleName=name=="f" || name=="g" || name=="h";
+    if(binaryOracles && oracleName && args.size()!=1)throw std::runtime_error("A binary oracle requires one word argument.");
+    if((basisXorContext || binaryOracles) && oracleName && args.size()==1) {
+     std::string key=args[0];
+     size_t begin=0,end=key.size();
+     while(end>begin+1 && key[begin]=='(' && key[end-1]==')') {++begin;--end;}
+     key=key.substr(begin,end-begin);
+     if(binaryOracles && key.size()==3 && key.front()==constantMarkerBegin && key.back()==constantMarkerEnd)key=key.substr(1,1);
+     if(!key.empty() && key.find_first_not_of("0123456789.")==std::string::npos) {
+      if(key.find_first_not_of("01")!=std::string::npos)throw std::runtime_error("A binary oracle key requires a word of zeros and ones.");
+      if(key.size()>1024)throw std::runtime_error("A binary oracle key supports at most 1024 bits.");
+      args[0]="qbitlabel("+binaryNumeral(key)+","+std::to_string(key.size())+")";
+     } else if(binaryOracles && key.size()==1 && key[0]>='a' && key[0]<='z') {
+      // Keep the calculator's ordinary unknowns bindable both inside and outside f(x).
+      args[0]=std::string("nxyz").find(key[0])==std::string::npos ? indexableLabel(key) : key;
+     }
+     args.insert(args.begin(),indexableLabel(name));
+     name=!binaryOracles && key.size()==1 && std::isalpha(static_cast<unsigned char>(key[0])) ? "qnamedapplication" : "qgraphapply";
+    }
+    if((costContext && name=="lg") || name=="bitlength")name="qbitlength";
     scopeIndex(name,args);
     if(name=="replace" && args.size()==3)name="qreplace";
+    if(publicName=="bitstring" && args.size()==1) {
+     std::string text=withoutLabelMarkers(args[0]);
+     if(text.size()<2 || text.front()!='"' || text.back()!='"')
+      throw std::runtime_error("A one-argument bitstring requires quoted binary digits.");
+     std::string digits=text.substr(1,text.size()-2);
+     if(digits.find_first_not_of("01")!=std::string::npos || digits.size()>1024)
+      throw std::runtime_error("A binary word may contain up to 1024 binary digits.");
+     args[0]=digits.empty() ? "0" : binaryNumeral(digits);args.push_back(std::to_string(digits.size()));
+    }
+    if(name=="qreplace" && args.size()==3)bindGraphCalls(args);
     if(name=="sum" && args.size()==4)name="qsum";
     a=name+"(";
     for(size_t k=0;k<args.size();++k){if(k)a+=",";a+=args[k];checkSize(a);}a+=")";
+    if(binaryOracles && oracleName)a="qcontrolbit("+a+")";
+    if(publicName=="cost") {
+     if(args.size()!=1)throw std::runtime_error("cost() requires one expression.");
+     a=args[0];
+    }
+    if(publicName=="size" && args.size()!=1)throw std::runtime_error("Circuit size requires one circuit.");
+    if(publicName=="size" || quantumSizeApplication(publicName,args) || (costContext && publicName.size()==1 && publicName[0]>='a' && publicName[0]<='z' &&
+       publicName!="e" && publicName!="i")) {
+     // The argument vector distinguishes a two-input cost from two products.
+     a="qcostcall("+indexableLabel(publicName)+",vector"+a.substr(name.size())+")";
+    }
+    // The conventional function names f, g and h may later be bound to
+    // a graph or a scalar, even when the call appears outside an equation.
+    if(publicName=="f" || publicName=="g" || publicName=="h")preserveNamedApplication(a);
     if(!legacyDomain.empty()) {a="qdomainresult("+a+","+legacyDomain+")";checkSize(a);}
     auto signature=quantumSignatures.find(name);
     if(signature!=quantumSignatures.end() && args.size()!=(unsigned)signature->second) throw std::runtime_error("Quantum function "+publicName+" requires exactly "+std::to_string(signature->second)+" arguments.");
     }
    } else if(!indexedScalar) {
+    if(costContext && a=="c")a="qcostparam("+indexableLabel(a)+")";
     const std::string indexProduct=texIndexProduct(a);
     auto it=gates.find(a); if(indexProduct!=a)a=indexProduct;
     else if(it!=gates.end()) a=it->second;
+    else if(a.size()>1 && a.find_first_not_of("XYZ")==std::string::npos) {
+     std::string word=gates.at(a.substr(0,1));
+     for(size_t k=1;k<a.size();++k) {
+      if(++nodes>nodeLimit)throw std::runtime_error("Quantum expression is too complex.");
+      word="qmul("+word+","+gates.at(a.substr(k,1))+")";checkSize(word);
+     }
+     a=word;
+    }
+    // An unsized Fourier transform names the operator family. A subscript
+    // supplies its dimension and a QFT(...) call supplies its qubit count.
+    else if(a=="QFT")a=indexableLabel(a);
     // Keep lexical constants distinct from constants introduced by gate
     // expansion. An explicit local binder may rename only the former.
     else if(a=="i" || a=="e" || a=="pi")a=std::string(1,constantMarkerBegin)+a+constantMarkerEnd;
@@ -1635,10 +2258,22 @@ class Parser {
     // Frequency symbols are unambiguous beside quantum gates. Resolve their
     // prefixes through the library without enabling units for symbolic indices.
     else if(a.size()>=2 && a.compare(a.size()-2,2,"Hz")==0) a="qfrequency(\""+a+"\")";
+    // In a set-indexed family the subscript can be bound after copying its member.
+    else if(setNotation && a.size()==3 && a[0]>='A' && a[0]<='Z' && a[1]=='_' && a[2]>='a' && a[2]<='z')
+     a="qindexedlabel("+indexableLabel(a.substr(0,2))+","+a.substr(2)+","+indexableLabel("")+")";
+    else if(binaryWordNotation && a=="ε")a="qbitlabel(0,0)";
     // Greek scalar letters denote unknown parameters in quantum notation.
     // Pi stays numerical, and explicit function calls take the path above.
     // Subscripted identifiers remain atomic instead of becoming products.
-    else if(!numericToken && a.find('_')!=std::string::npos) a=indexableLabel(a);
+    else if(!numericToken && a.find('_')!=std::string::npos) {
+     size_t subscript=a.rfind('_');
+     std::string left,right;
+     if(boundPair(a.substr(subscript+1),left,right)) {
+      // Keep the two coordinates separate, including when either index
+      // has more than one digit, so (1,12) and (11,2) cannot collide.
+      a="qindexedlabel(qindexedlabel("+indexableLabel(a.substr(0,subscript+1))+","+left+",\"_\"),"+right+",\"\")";
+     } else a=indexableLabel(a);
+    }
     else if(!numericToken) {
      static const std::string letters="αβγδεζηθικλμνξορςστυφχψωΑΒΓΔΕΖΗΘΙΚΛΜΝΞΟΠΡΣΤΥΦΧΨΩϑϕϖϱϵ";
      std::string product;size_t begin=0,factors=0;
@@ -1662,13 +2297,41 @@ class Parser {
    else if(take('?')) a="qconj("+a+")";
    else break;
   }
+  if(kind==1)lastKetEnd=p;
   --depth;diracKind=kind;checkSize(a);return a;
  }
- std::string power() {
+ // Inspect the original base so a matrix equal to S keeps its matrix meaning.
+ static bool groupedToken(const std::string &text,size_t start,size_t end,const std::string &token) {
+  while(start<end) {
+   while(start<end && std::isspace((unsigned char)text[start]))++start;
+   while(start<end && std::isspace((unsigned char)text[end-1]))--end;
+   if(end-start==token.size())return text.compare(start,token.size(),token)==0;
+   if(end-start<3 || text[start]!='(' || text[end-1]!=')')break;
+   ++start;--end;
+  }
+  return false;
+ }
+ void percentSuffix(std::string &value) {
+  while(takeWord("qtexpercent")) {
+   value="("+value+"/100)";checkSize(value);
+  }
+ }
+ std::string power(bool allowPercent) {
+  ws();size_t baseStart=p;
   auto a=atom();int kind=diracKind;
+  if(takeWord("qtexdegrees"))a="("+a+"*(pi/180))";
+  if(allowPercent)percentSuffix(a);
+  bool sphere=setNotation && groupedToken(s,baseStart,p,"S");
+  const bool zeroWord=binaryWordNotation && groupedToken(s,baseStart,p,"0");
+  const bool binaryAlphabet=binaryOracles && groupedToken(s,baseStart,p,"Σ");
   if(take('^')) {
    kind=0;
-   if(a=="C") {
+   if(!ringModulus.empty()) {
+    std::string modulus;modulus.swap(ringModulus);
+    auto exponent=unary(false);
+    ringModulus.swap(modulus);
+    a="qmodpower("+a+","+exponent+","+ringModulus+")";
+   } else if(a=="C") {
     std::string controls;
     if(take('(')) { controls=expression(); need(')'); }
     else { ws(); size_t start=p; while(p<s.size() && std::isdigit((unsigned char)s[p])) ++p; controls=s.substr(start,p-start); }
@@ -1677,25 +2340,60 @@ class Parser {
     a="qcontrol("+gate+","+controls+",(2^("+controls+")-1))";
     while(take('~')) a="qdag("+a+")";
    }
-   else if(take('@')) a="qtensorpow("+a+","+unary()+")";
+   else if(take('@')) a="qtensorpow("+a+","+unary(false)+")";
    else if(take('%')) {
     need('('); std::string indices=expression(); while(take(',')) indices+=","+expression(); need(')');
     a="qptranspose("+a+",vector("+indices+"))";
    }
    else if(take('`') || takeWord("T")) a="qtranspose("+a+")";
    else if(take('*')) a="qconj("+a+")";
-   else if(a=="e") a="qexp("+unary()+")";
-   else a="qpower("+a+","+unary()+")";
+   else if(a=="e") a="qexp("+unary(false)+")";
+   else {
+    std::string exponent=unary(false);
+    ws();size_t start=p;
+    bool inverse=a.size()==1 && a[0]>='a' && a[0]<='z' &&
+                 (exponent=="(-1)" || exponent=="((-1))");
+    bool formalInverse=inverse && (a=="f" || a=="g" || a=="h");
+    if(inverse && take('(')) {
+     ws();
+     if(s.compare(p,5,"qset(")==0 || s.compare(p,4,"set(")==0) {
+      std::string target=expression();need(')');
+      a="qpreimage("+a+","+target+")";
+      diracKind=0;checkSize(a);return a;
+     }
+    }
+    if(formalInverse) {
+     a="qinversefunction("+a+")";
+     p=start;
+     if(take('(')) {
+      std::string argument=expression();need(')');
+      a="qnamedapplication("+a+","+argument+")";
+     }
+    } else {
+     p=start;
+     if(sphere && groupedToken(exponent,0,exponent.size(),"1"))a="qunitcircle()";
+     else if(binaryWordNotation && bitOperand(a)=="-1")a="qbinaryphase("+exponent+")";
+     else if(zeroWord)a="qbitlabel(0,"+exponent+")";
+     else if(binaryAlphabet)
+      a="qbitstrings("+exponent+")";
+     else if(setNotation && a=="\"Σ\"" && s.compare(baseStart,2,"Σ")==0)
+      a="qwordpower("+a+","+exponent+")";
+     else a="qpower("+a+","+exponent+")";
+    }
+   }
   }
+  if(allowPercent)percentSuffix(a);
   diracKind=kind;checkSize(a);return a;
  }
- std::string unary() {
+ std::string unary(bool allowPercent=true) {
   if(++depth>256)throw std::runtime_error("Quantum expression nesting exceeds 256.");
   std::string a;ws();unsigned root=radical();
-  if(root) {p+=3;a="qpower("+unary()+",1/"+std::to_string(root)+")";diracKind=0;}
-  else if(take('+'))a=unary();
-  else if(take('-'))a="(-"+unary()+")";
-  else a=power();
+  if(root) {p+=3;a="qpower("+unary(allowPercent)+",1/"+std::to_string(root)+")";diracKind=0;}
+  else if(takeSetOperator("±"))throw std::runtime_error("A plus-minus sign requires an equality with two alternatives.");
+  else if(take('!')) {a="!("+unary(allowPercent)+")";diracKind=0;}
+  else if(take('+'))a=unary(allowPercent);
+  else if(take('-'))a="(-"+unary(allowPercent)+")";
+  else a=power(allowPercent);
   --depth;checkSize(a);return a;
  }
  std::string diracFactor() {
@@ -1714,31 +2412,92 @@ class Parser {
   if(end<s.size() && (std::isalnum((unsigned char)s[end]) || s[end]=='_' || (unsigned char)s[end]>=128))return false;
   p=end;return true;
  }
- std::string product() {
-  auto a=diracFactor();
+ std::string product() {return productTail(diracFactor());}
+ // Parentheses around a single ket or bra preserve its orientation.
+ int tensorDiracKind(size_t start) const {
+  if(diracKind)return diracKind;
+  start=s.find_first_not_of(" \t\r\n",start);
+  if(start>=p || s[start]!='(')return 0;
+  std::string text=labelText(s.substr(start,p-start));
+  size_t lo=0,hi=text.size();
+  while(hi>lo+1 && text[lo]=='(' && text[hi-1]==')') {++lo;--hi;}
+  if(hi<=lo+2 || text.find_first_of("|<>",lo+1)!=hi-1)return 0;
+  if(text[lo]=='|' && text[hi-1]=='>')return 1;
+  if(text[lo]=='<' && text[hi-1]=='|')return 2;
+  return 0;
+ }
+ std::string productTail(std::string a) {
   while(true) {
-   if(take('%') || moduloWord()) a="mod("+a+","+diracFactor()+")";
-   else if(take('*')) a="qmul("+a+","+diracFactor()+")";
-   else if(take('/')) a="("+a+"/("+diracFactor()+"))";
-   else if(take('@')) {
-    std::string right=diracFactor();
-    if(startsAtom()) {
-     // Scalar coefficients belong to the following tensor factor, whereas
-     // a tensor of operators may act on a following state. Preserve this
-     // unparenthesized run until evaluation can distinguish the two cases.
-     std::string factors="vector("+right;
-     while(startsAtom()) {factors+=","+diracFactor();checkSize(factors);}
-     a="qtensorchain("+a+","+factors+"))";
-    } else a="qtensor("+a+","+right+")";
+   if(takeWord("pmod")) {
+    need('(');auto modulus=expression();need(')');
+    a="qresidue("+a+","+modulus+")";
+   } else if(take('%') || moduloWord()) a="mod("+a+","+diracFactor()+")";
+   else if(s.compare(p,3,"⋅")==0) {
+    p+=3;const char *op=costContext && a.compare(0,11,"qcostparam(")==0 ? "qmul(" : "qcenterdot(";
+    a=op+a+","+diracFactor()+")";
    }
-   else if(take('#')) a="qoplus("+a+","+diracFactor()+")";
-   else if(startsAtom()) a="qadjacent("+a+","+diracFactor()+")";
+   else if(take('*')) a=(gf2Products ? "qgf2mul(" : "qmul(")+a+","+diracFactor()+")";
+   else if(take('/')) {
+    auto denominator=diracFactor();
+    a=ringModulus.empty() ? "("+a+"/("+denominator+"))" : "qmul("+a+",qmodpower("+denominator+",-1,"+ringModulus+"))";
+   }
+   else if(take('@')) {
+    size_t start=p;
+    std::string pending=diracFactor(),factors;
+    int orientation=tensorDiracKind(start);
+    while(startsAtom()) {
+     start=p;std::string next=diracFactor();
+     int nextOrientation=tensorDiracKind(start);
+     if(orientation==1 && nextOrientation==2) {
+      // A matrix unit is one factor even after a scalar coefficient.
+      pending="qadjacent("+pending+","+next+")";orientation=0;
+     } else {
+      factors+=pending+",";checkSize(factors);
+      pending=next;orientation=nextOrientation;
+     }
+    }
+    // A scalar may scale the next matrix, or a tensor of operators may
+    // act on the following state. Resolve that distinction during evaluation.
+    if(factors.empty())a="qtensor("+a+","+pending+")";
+    else a="qtensorchain("+a+",vector("+factors+pending+"))";
+   }
+   else if(take('#')) {
+    std::string right=diracFactor();
+    if(basisXorContext) {
+     preserveNamedApplication(a,right);preserveNamedApplication(right,a);
+     for(std::string *operand:{&a,&right}) {
+      if(!operand->empty() && operand->find_first_not_of("01")==std::string::npos)
+       *operand="qbitlabel("+binaryNumeral(*operand)+","+std::to_string(operand->size())+")";
+     }
+    }
+    a="qoplus("+a+","+right+")";
+   }
+   else if(startsAtom()) {
+    size_t start=p;
+    std::string right=diracFactor();
+    if(s[start]=='|' && right.find("\"register width\"")!=std::string::npos) {
+     std::string label=labelText(s.substr(start,p-start));
+     replaceAll(label,"⋯","...");replaceAll(label,"…","...");
+     if(label=="|0...0>" || label=="|1...1>") {
+      const auto power=bitCall(a,"qtensorpow");
+      if(power.size()==2)for(const char *name:{"I","X","Y","Z","H","S","T","Sdg","Tdg","SX","SXdg"}) {
+       if(power[0]!=bitOperand(gates.at(name)))continue;
+       right="qtensorpow("+ket(label.substr(1,1))+","+power[1]+")";break;
+      }
+     }
+    }
+    // An indexed operator applied directly to a ket has the same binding as U_f(|x>).
+    if((binaryOracles || binaryWordNotation) && s[start]=='|' && a.size()>=7 &&
+       a.front()==labelMarkerBegin && a[2]>='A' && a[2]<='Z' && a[3]=='_' &&
+       a.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ",4)==a.size()-2)
+     a="qmul(qoperatorref("+a+"),"+right+")";
+    else a=(gf2Products ? "qgf2mul(" : "qadjacent(")+a+","+right+")";
+   }
    else break;
    checkSize(a);
   } return a;
  }
- std::string additive() {
-  auto a=product();
+ std::string additiveTail(std::string a) {
   while(true) {
    if(take('+')) {auto b=product();a=spinContext ? "qspinadd("+a+","+b+")" : "qadd("+a+","+b+")";}
    else if(take('-')) {auto b=product();a=spinContext ? "qspinadd("+a+",(-"+b+"))" : "qsub("+a+","+b+")";}
@@ -1746,6 +2505,21 @@ class Parser {
    checkSize(a);
   }
   return a;
+ }
+ std::string additive() {
+  size_t start=p;
+  std::string value=additiveTail(product());
+  if(!takeWord("qpostmod"))return value;
+  // The postfix annotation scopes the preceding sum. Parse its powers and
+  // quotients with the explicitly supplied modulus before evaluating them.
+  bool previousScalar=scalarNotation;scalarNotation=true;
+  need('(');auto modulus=expression();need(')');
+  size_t end=p;p=start;
+  std::string previous=ringModulus;ringModulus=modulus;
+  value=additiveTail(product());
+  ringModulus=previous;scalarNotation=previousScalar;p=end;
+  value="qmodpower("+value+",1,"+modulus+")";
+  return additiveTail(productTail(value));
  }
  bool takeSetOperator(const std::string &token) {
   ws();if(s.compare(p,token.size(),token)!=0)return false;p+=token.size();return true;
@@ -1765,57 +2539,708 @@ class Parser {
   while(takeSetOperator("∪")) {result="qsetunion("+result+","+setIntersection()+")";checkSize(result);}
   return result;
  }
- std::string comparison() {
-  std::string left=setUnion(),result;
-  std::vector<std::string> operands{left};bool equalities=true;
-  while(true) {
-   ws();std::string relation;
-   if(takeSetOperator("∈"))relation="∈";else if(takeSetOperator("∉"))relation="∉";
-   for(const char *token:{"<=",">=","!=","==","=","<",">"}) {
-    if(!relation.empty())break;
-    std::string candidate(token);
-    if(s.compare(p,candidate.size(),candidate)==0) {relation=candidate;p+=candidate.size();break;}
+ // A definition such as z=f(x) leaves the type of f open. Preserve
+ // that choice when copying the equation before binding the graph or scalar.
+ static void preserveNamedApplication(std::string &term) {
+  if(term.size()!=4 ||
+     term[0]<'a' || term[0]>'z' || term[0]=='i' || term[0]=='e' || term[1]!='(' ||
+     !std::isalpha((unsigned char)term[2]) || term[3]!=')')return;
+  term="qnamedapplication("+term.substr(0,1)+","+term.substr(2,1)+")";
+ }
+ static void preserveNamedApplication(const std::string &label,std::string &term) {
+  if(label.size()==1 && std::isalpha((unsigned char)label[0]))preserveNamedApplication(term);
+ }
+ // Keep both meanings of 0^m until the other side supplies the domain.
+ static void preserveZeroWord(const std::string &subject,std::string &power) {
+  if(power.compare(0,9,"qpower(0,")!=0 || power.back()!=')')return;
+  if((subject.size()==1 && std::isalpha((unsigned char)subject[0])) ||
+     subject.compare(0,10,"qbitlabel(")==0 || subject.compare(0,6,"qbits(")==0)
+   power="qcomparisonzero("+subject+","+power.substr(9);
+ }
+ // A padded binary numeral carries a width when compared to a word. A
+ // scalar comparison still uses its decimal value. Keep both through Copy.
+ static void preservePaddedLiteral(const std::string &subject,std::string &literal) {
+  if(subject.size()!=1 || !std::isalpha((unsigned char)subject[0]) || literal.size()<2 ||
+     literal.size()>1024 || literal.front()!='0' || literal.find_first_not_of("01")!=std::string::npos)return;
+  literal="qcomparisonliteral("+subject+","+indexableLabel(literal)+")";
+ }
+ // A range or inverse image explicitly names a function. Its defining
+ // set builder uses the same function even before a graph has been bound.
+ static void preserveGraphDefinition(const std::string &domain,std::string &builder) {
+  if(builder.compare(0,10,"qsetimage(")!=0 && builder.compare(0,11,"qsetfilter(")!=0)return;
+  size_t at;
+  if(domain.compare(0,15,"qfunctionrange(")==0)at=15;
+  else if(domain.compare(0,10,"qpreimage(")==0)at=10;
+  else return;
+  if(at+1>=domain.size())return;
+  char name=domain[at];
+  if(name<'a' || name>'z' || name=='e' || name=='i' || (domain[at+1]!=',' && domain[at+1]!=')'))return;
+  builder=graphCalls(builder,std::string(1,name));
+ }
+ std::string takeComparisonRelation() {
+  if(takeWord("qtexcongruent"))return "congruence";
+  for(const char *token:{"≈","∈","∉","<=",">=","!=","==","=","<",">"})
+   if(takeSetOperator(token))return token;
+  return "";
+ }
+ // Read the printed decimal places before evaluation removes trailing zeros.
+ static int decimalPlaces(const std::string &text,size_t &at) {
+  size_t start=at;
+  while(at<text.size() && std::isdigit((unsigned char)text[at]))++at;
+  bool integer=at!=start;
+  if(at==text.size() || text[at]!='.')return integer ? 0 : -1;
+  start=++at;
+  while(at<text.size() && std::isdigit((unsigned char)text[at]))++at;
+  return at>start && at-start<=100 ? int(at-start) : -1;
+ }
+ static std::string decimalMatch(const std::string &left,const std::string &right,const std::string &source) {
+  std::string text;
+  bool gap=false;
+  for(unsigned char c:source) {
+   if(std::isspace(c)) {gap=true;continue;}
+   if(gap && !text.empty() && (std::isdigit(c) || c=='.') &&
+      (std::isdigit((unsigned char)text.back()) || text.back()=='.'))
+    throw std::runtime_error("A reported decimal must be a single numeric literal.");
+   text+=c;gap=false;
+  }
+  // Grouping a printed decimal does not change its last reported place.
+  size_t begin=text.find_first_not_of('('),end=text.find_last_not_of(')');
+  if(begin!=std::string::npos && end!=std::string::npos && begin<=end &&
+     begin==text.size()-end-1 && text.find_first_of("()",begin)>end)
+   text=text.substr(begin,end-begin+1);
+  size_t at=0;
+  if(at<text.size() && (text[at]=='+' || text[at]=='-'))++at;
+  int real=decimalPlaces(text,at),imag=-1;
+  if(real>=0 && at<text.size() && (text[at]=='+' || text[at]=='-')) {
+   ++at;imag=decimalPlaces(text,at);
+   if(imag<0 || text.substr(at)!="i")real=-1;
+   else ++at;
+  }
+  if(real<0 || at!=text.size()) {
+   if(text.find_first_not_of("0123456789.+-i")!=std::string::npos)return "";
+   throw std::runtime_error("Approximate equality requires a printed real decimal or a pair of decimal components a + b i.");
+  }
+  return "qdecimalmatch("+left+","+right+","+std::to_string(real)+","+std::to_string(imag)+")";
+ }
+ static int comparisonKind(const std::string &relation) {
+  return relation=="<" ? 0 : relation==">" ? 1 : relation=="<=" ? 2 : relation==">=" ? 3 : relation=="!=" ? 5 : 4;
+ }
+ // Resolve the operand before saving it in a comparison chain: the same
+ // endpoint may serve as an upper bound and then as the cost in f = O(h).
+ // A complete integer on the right of an equation may use commas to
+ // separate thousands. Require the whole operand before committing, so
+ // argument lists, simultaneous equations and malformed groups keep their grammar.
+ bool groupedEquationInteger(std::string &value) {
+  ws();size_t start=p,at=start;
+  if(at<s.size() && (s[at]=='-' || s[at]=='+'))++at;
+  size_t first=at;
+  while(at<s.size() && s[at]>='0' && s[at]<='9')++at;
+  if(at==first || at-first>3 || at==s.size() || s[at]!=',')return false;
+  std::string integer=s.substr(start,at-start);
+  while(at<s.size() && s[at]==',') {
+   size_t digits=++at;
+   while(at<s.size() && s[at]>='0' && s[at]<='9')++at;
+   if(at-digits!=3)return false;
+   integer+=s.substr(digits,3);
+  }
+  size_t end=s.find_first_not_of(" \t\r\n",at);
+  if(end!=std::string::npos && s[end]!=')')return false;
+  p=at;value=integer;return true;
+ }
+ std::string comparisonOperand() {
+  size_t start=p;
+  std::string value=setUnion();
+  if(costContext)return value;
+  size_t end=p;
+  std::string relation=takeComparisonRelation();
+  if(relation=="=" || relation=="==" || relation=="!=") {
+   // Substitution and cost(...) preserve the context of their first
+   // operand, even when several such calls surround the growth class.
+   do {while(take('(')) {}} while((takeWord("replace") || takeWord("qreplace") || takeWord("cost")) && take('('));
+   if((takeWord("O") || takeWord("qbigorder")) && take('(')) {
+    int savedKind=diracKind;p=start;costContext=true;
+    value=setUnion();costContext=false;diracKind=savedKind;
    }
+  }
+  p=end;return value;
+ }
+ // Each middle operand shares both bounds. Leave the final endpoint in
+ // right so that another relation may continue the chain.
+ std::string sharedBounds(const std::string &left,int firstKind,std::string &right) {
+  std::vector<std::string> probes{right};
+  do {probes.push_back(setUnion());} while(take(','));
+  int lastKind=comparisonKind(takeComparisonRelation());
+  if(lastKind>=4)throw std::runtime_error("Expected a second ordering relation after the comma-separated operands.");
+  right=comparisonOperand();
+  std::string clause="(";
+  for(const auto &probe:probes) {
+   if(clause.size()>1)clause+="&&";
+   clause+="qcompare("+left+","+probe+","+std::to_string(firstKind)+")&&qcompare("+probe+","+right+","+std::to_string(lastKind)+")";
+   checkSize(clause);
+  }
+  return clause+")";
+ }
+ // A cost witness compares two formal functions of the same size parameters,
+ // with one multiplied by a free coefficient. Inspect the whole clause before
+ // assigning those meanings to otherwise ambiguous scalar and unit names.
+ bool costWitnessCall(std::string &parameters) {
+  ws();if(p==s.size() || s[p]<'a' || s[p]>'z' || s[p]=='i' || s[p]=='e' || s[p]=='n' || s[p]=='m' || s[p]=='k')return false;
+  ++p;if(!take('('))return false;
+  do {
+   ws();if(p==s.size() || (s[p]!='n' && s[p]!='m' && s[p]!='k') ||
+      parameters.find(s[p])!=std::string::npos)return false;
+   parameters+=s[p++];
+  } while(take(','));
+  return take(')');
+ }
+ bool costCoefficient() {
+  return take('c') && (take('*') || takeSetOperator("⋅"));
+ }
+ bool costWitnessAhead() {
+  ws();if(p==s.size() || s[p]<'a' || s[p]>'z')return false;
+  size_t start=p;std::string first,second;
+  bool scaled=costCoefficient();
+  if(!scaled)p=start;
+  bool match=costWitnessCall(first) && (scaled ? takeSetOperator(">=") : takeSetOperator("<=")) &&
+             (scaled || costCoefficient()) && costWitnessCall(second) && first==second;
+  if(!match) {p=start;return false;}
+  ws();
+  bool end=p==s.size() || s[p]==')' || s[p]==']' || s[p]==',' || s[p]==';' ||
+           word("and") || word("or") || word("xor") || word("iff");
+  p=start;return end;
+ }
+ // A finite list of indexed labels has a common prefix and an integer
+ // starting subscript. Bare labels have already been protected from units.
+ static bool indexedList(const std::string &first,const std::string &last,std::string &list,const std::string &operation="qindexedlist") {
+  std::string a=withoutLabelMarkers(first);
+  if(a.size()<4 || a.front()!='"' || a.back()!='"')return false;
+  size_t split=a.rfind('_');
+  if(split==std::string::npos || split<=1)return false;
+  std::string start=a.substr(split+1,a.size()-split-2);
+  if(start.empty() || (start.size()>1 && start[0]=='0') || start.find_first_not_of("0123456789")!=std::string::npos)return false;
+  std::string prefix=indexableLabel(a.substr(1,split)),end;
+  // A grouped TeX subscript has already been parsed as an expression.
+  // Keep its lexical markers so an enclosing binder can still act on it.
+  const std::string head="qindexedlabel("+prefix+",",tail=","+indexableLabel("")+")";
+  if(last.size()>head.size()+tail.size() && last.compare(0,head.size(),head)==0 &&
+     last.compare(last.size()-tail.size(),tail.size(),tail)==0) {
+   end=last.substr(head.size(),last.size()-head.size()-tail.size());
+  } else {
+   std::string b=withoutLabelMarkers(last);
+   if(b.size()<=split+2 || b.compare(0,split+1,a,0,split+1)!=0 || b.back()!='"')return false;
+   end=b.substr(split+1,b.size()-split-2);
+   if((end.size()>1 && end[0]=='0') || (end.find_first_not_of("0123456789")!=std::string::npos &&
+      !(end.size()==1 && std::isalpha((unsigned char)end[0]))))return false;
+  }
+  std::string order=operation;
+  if(operation=="qindexedlist" && end.find_first_not_of("0123456789")==std::string::npos &&
+     (start.size()>end.size() || (start.size()==end.size() && start>end))) {
+   std::swap(start,end);order="qreverseindexedlist";
+  }
+  if(operation=="qindexedentries" || order=="qreverseindexedlist") {
+   // Free dimensions in indexed lists can share names with built-in
+   // constants. Keep lexical binder markers intact in nested expressions.
+   auto formal=[](const std::string &symbol) {
+    return symbol.size()==1 && std::isalpha((unsigned char)symbol[0]) &&
+           std::string("nxyz").find(symbol[0])==std::string::npos ? indexableLabel(symbol) : symbol;
+   };
+   std::string plain=withoutLabelMarkers(end);
+   if(plain.size()==1)end=formal(plain);
+   else if(plain.size()>8 && (plain.compare(0,5,"qsub(")==0 || plain.compare(0,5,"qadd(")==0) &&
+           plain[6]==',' && plain.back()==')' && plain.find_first_not_of("0123456789",7)==plain.size()-1)
+    end=plain.substr(0,5)+formal(plain.substr(5,1))+plain.substr(6);
+  }
+  list=order+"("+prefix+","+start+","+end+",vector())";return true;
+ }
+ static bool transformedIndexedList(const std::string &first,const std::string &last,std::string &list) {
+  // In a list of traces the indexed left factor varies, while the
+  // right factor is the same expression at each displayed endpoint.
+  for(const std::string traceProduct:{"qtrace(qadjacent(","qtrace(qmul(","qtrace(qcenterdot("}) {
+   if(first.compare(0,traceProduct.size(),traceProduct)!=0 || last.compare(0,traceProduct.size(),traceProduct)!=0)continue;
+   size_t comma=first.find(',',traceProduct.size());
+   if(comma==std::string::npos || first.size()<comma+4 || first.compare(first.size()-2,2,"))")!=0)return false;
+   const std::string tail=first.substr(comma);
+   if(last.size()<=traceProduct.size()+tail.size() || last.compare(last.size()-tail.size(),tail.size(),tail)!=0)return false;
+   std::string family;
+   if(!indexedList(first.substr(traceProduct.size(),comma-traceProduct.size()),
+                   last.substr(traceProduct.size(),last.size()-traceProduct.size()-tail.size()),family,"qindexedentries"))return false;
+   list="qindexedproducttraces("+family+","+tail.substr(1,tail.size()-3)+")";
+   return true;
+  }
+  for(const std::string operation:{"qsqrt","qtranspose"}) {
+   const std::string prefix=operation+"(";
+   if(first.compare(0,prefix.size(),prefix)!=0 || last.compare(0,prefix.size(),prefix)!=0 ||
+      first.back()!=')' || last.back()!=')')continue;
+   std::string family;
+   if(!indexedList(first.substr(prefix.size(),first.size()-prefix.size()-1),
+                   last.substr(prefix.size(),last.size()-prefix.size()-1),family,"qindexedentries"))continue;
+   list=std::string(operation=="qsqrt" ? "qindexedroots(" : "qindexedtransposes(")+family+")";
+   return true;
+  }
+  return false;
+ }
+ // Split only translator-generated calls. Grouping around operands and
+ // commas inside matrices or nested calls do not change their argument list.
+ static std::string bitOperand(std::string text) {
+  while(text.size()>1 && text.front()=='(' && text.back()==')')text=text.substr(1,text.size()-2);
+  return text;
+ }
+ static std::vector<std::string> bitCall(const std::string &term,const std::string &name) {
+  std::string text=bitOperand(term),prefix=name+"(";
+  if(text.compare(0,prefix.size(),prefix)!=0 || text.back()!=')')return {};
+  std::vector<std::string> args;size_t start=prefix.size();int depth=0;
+  for(size_t i=start;i+1<text.size();++i) {
+   if(text[i]=='(' || text[i]=='[')++depth;
+   else if(text[i]==')' || text[i]==']') {if(--depth<0)return {};}
+   else if(text[i]==',' && !depth) {args.push_back(bitOperand(text.substr(start,i-start)));start=i+1;}
+  }
+  if(depth)return {};
+  args.push_back(bitOperand(text.substr(start,text.size()-1-start)));return args;
+ }
+ // A qubit Pauli action fixes the width of the two XOR operands in the
+ // opposite ket. Keep shared letters formal on either side of the equality.
+ static void prepareBitAction(std::string &ket,std::string &action) {
+  if(ket.find("qcomputationalket(qoplus") == std::string::npos || action.find("qpower(")==std::string::npos)return;
+  const auto index=bitCall(ket,"qcomputationalket");
+  if(index.size()!=1)return;
+  const auto bits=bitCall(index[0],"qoplus");
+  if(bits.size()!=2)return;
+  for(const auto &name:bits)if(name.size()!=1 || name[0]<'a' || name[0]>'z')return;
+  std::vector<std::string> operands=bitCall(action,"qadjacent");
+  if(operands.empty())operands=bitCall(action,"qmul");
+  if(operands.empty())operands=bitCall(action,"qcenterdot");
+  if(operands.size()!=2)return;
+  const auto power=bitCall(operands[0],"qpower");
+  auto state=bitCall(operands[1],"qketstate");
+  if(state.empty())state=bitCall(operands[1],"qcomputationalket");
+  if(power.size()!=2 || state.size()!=1 || (power[0]!=gates.at("X") && power[0]!=gates.at("Y") && power[0]!=gates.at("Z")))return;
+  auto shared=[&](const std::string &name) {return name==bits[0] || name==bits[1];};
+  if(!shared(power[1]) || !shared(state[0]))return;
+  auto bit=[](const std::string &name) {return "qcontrolbit("+indexableLabel(name)+")";};
+  ket="qcomputationalket(qoplus("+bit(bits[0])+","+bit(bits[1])+"))";
+  action="qmul(qpower("+power[0]+","+bit(power[1])+"),qcomputationalket("+bit(state[0])+"))";
+ }
+ // A minus-sign phase controlled by a one-bit XOR ket uses the numerical
+ // value of that same bit, including when a caller supplies a typed word.
+ static bool bindPhaseBit(std::string &state,const std::string &name,unsigned depth=0) {
+  if(depth>64 || state.find("qcomputationalket(qoplus")==std::string::npos)return false;
+  for(const std::string op:{"qsub","qadd"}) {
+   auto parts=bitCall(state,op);
+   if(parts.size()!=2)continue;
+   bool left=bindPhaseBit(parts[0],name,depth+1),right=bindPhaseBit(parts[1],name,depth+1);
+   if(left || right)state=op+"("+parts[0]+","+parts[1]+")";
+   return left || right;
+  }
+  const auto ket=bitCall(state,"qcomputationalket");
+  if(ket.size()!=1)return false;
+  auto bits=bitCall(ket[0],"qoplus");
+  if(bits.size()!=2)return false;
+  for(size_t i=0;i<2;++i) {
+   const auto word=bitCall(bits[1-i],"qbitlabel");
+   if(bits[i]!=name || word.size()!=2 || word[1]!="1")continue;
+   bits[i]="qcontrolbit("+indexableLabel(name)+")";
+   state="qcomputationalket(qoplus("+bits[0]+","+bits[1]+"))";return true;
+  }
+  return false;
+ }
+ static void prepareBitPhase(std::string &state,std::string &phase) {
+  if(state.find("qcomputationalket(qoplus")==std::string::npos)return;
+  for(const std::string op:{"qadjacent","qmul","qcenterdot"}) {
+   auto product=bitCall(phase,op);
+   if(product.size()!=2)continue;
+   for(size_t i=0;i<2;++i) {
+    bool negative=!product[i].empty() && product[i][0]=='-';
+    auto power=bitCall(negative ? product[i].substr(1) : product[i],"qpower");
+    if(power.size()!=2 || power[0]!="-1" || power[1].size()!=1 || power[1][0]<'a' || power[1][0]>'z')continue;
+    if(!bindPhaseBit(state,power[1]))continue;
+    product[i]=(negative ? "-qpower(-1,qcontrolbit(" : "qpower(-1,qcontrolbit(")+indexableLabel(power[1])+"))";
+    phase=op+"("+product[0]+","+product[1]+")";return;
+   }
+  }
+ }
+ void prepareEquality(std::string &left,std::string &right) {
+  prepareBitAction(left,right);prepareBitAction(right,left);
+  prepareBitPhase(left,right);prepareBitPhase(right,left);
+  preservePaddedLiteral(left,right);preservePaddedLiteral(right,left);
+  preserveNamedApplication(left,right);preserveNamedApplication(right,left);
+  preserveGraphDefinition(left,right);preserveGraphDefinition(right,left);
+ }
+ std::string modularPowerMember(const std::string &value,const std::string &collection) const {
+  if(!modularPowers)return value;
+  auto ungroup=[](std::string term) {
+   while(term.size()>2 && term.front()=='(' && term.back()==')')term=term.substr(1,term.size()-2);
+   return term;
+  };
+  std::string power=ungroup(value),domain=ungroup(collection);
+  if(power.compare(0,7,"qpower(")!=0 || power.back()!=')' ||
+     (domain.compare(0,10,"qresidues(")!=0 && domain.compare(0,10,"qunitsmod(")!=0) || domain.back()!=')')return value;
+  return "qmodpower("+power.substr(7,power.size()-8)+","+domain.substr(10,domain.size()-11)+")";
+ }
+ std::string equalityChain(std::vector<std::string> operands,bool prepare) {
+  bool growthClass=false;
+  for(size_t k=1;k<operands.size();++k) {
+   auto &left=operands[k-1],&right=operands[k];
+   if(prepare) {
+    preserveZeroWord(left,right);preserveZeroWord(right,left);
+    prepareEquality(left,right);
+   }
+   if(right.compare(0,10,"qbigorder(")==0)growthClass=true;
+  }
+  std::string result;
+  if(growthClass) {
+   // The final equality may denote membership in a growth class.
+   result="qcompare("+operands[operands.size()-2]+","+operands.back()+",4)";
+   for(size_t k=operands.size()-2;k>0;--k) {
+    result="if(qcompare("+operands[k-1]+","+operands[k]+",4),"+result+",0)";checkSize(result);
+   }
+   return result;
+  }
+  result="qequalchain(vector(";
+  for(size_t k=0;k<operands.size();++k) {if(k)result+=",";result+=operands[k];checkSize(result);}
+  return result+"))";
+ }
+ std::string comparison(bool allowSharedOperands) {
+  if(!costContext && costWitnessAhead()) {
+   costContext=true;std::string witness=comparison(allowSharedOperands);costContext=false;
+   return witness;
+  }
+  std::string left=comparisonOperand(),result;
+  // Top-level and explicitly grouped operands can share a membership
+  // relation or bounds. Function argument and vector separators stay local.
+  if(allowSharedOperands && take(',')) {
+   if(takeSetOperator("...") || takeSetOperator("…")) {
+    need(',');std::string last=setUnion();
+    if(!left.empty() && left.find_first_not_of("0123456789")==std::string::npos) {
+     // Enumerate consecutive integer candidates up to the given bound.
+     // For trial division a nonsquare root is an upper bound, not an element.
+     if(takeSetOperator("∈") || takeSetOperator("∉"))
+      throw std::runtime_error("Group the integer range before testing it as one set member.");
+     left="qindexrange("+left+",floor("+last+"))";
+    } else if(!transformedIndexedList(left,last,left) && !indexedList(left,last,left) &&
+              !indexedList(last,left,left,"qreverseindexedlist")) {
+     // Only a named, one-based list in a membership statement assigns
+     // superscripts to samples. Ordinary powers keep their usual meaning.
+     if(left.size()<11 || left.compare(0,7,"qpower(")!=0 || left[7]<'a' || left[7]>'z' ||
+        (left.substr(8)!=",1)" && left.substr(8)!=",(1))") ||
+        last.compare(0,9,left,0,9)!=0 || last.back()!=')' || !takeSetOperator("∈"))
+      throw std::runtime_error("Expected a measurement list from the first sample to the final sample in a shared domain.");
+     std::string prefix=left.substr(7,1)+"^",count=last.substr(9,last.size()-10);
+     left=setUnion();
+     result="qfamilymembers("+indexableLabel(prefix)+","+count+","+left+",vector())";
+    }
+   } else {
+    std::vector<std::string> probes{left};
+    do {probes.push_back(setUnion());} while(take(','));
+    const std::string relation=takeComparisonRelation();
+    // A closing parenthesis ends an ordered tuple. Function arguments
+    // use expression(false) and keep their own comma separators.
+    if(relation.empty() && p<s.size() && s[p]==')') {
+     std::string tuple="qtuple(vector("+probes.front();
+     for(size_t i=1;i<probes.size();++i)tuple+=","+probes[i];
+     tuple+="))";checkSize(tuple);return tuple;
+    }
+    bool membership=relation=="∈" || relation=="∉";
+    int kind=comparisonKind(relation);
+    if(!membership && kind>=4)throw std::runtime_error("Expected a shared ordering or set membership relation after the comma-separated operands.");
+    left=setUnion();
+    for(const auto &probe:probes) {
+     std::string member;
+     if(membership) {
+      member="qmember("+modularPowerMember(probe,left)+","+left+")";
+      if(relation=="∉")member="!("+member+")";
+     } else {
+      // In a shared bound, a bare c names a scalar parameter.
+      const std::string operand=probe=="c" ? indexableLabel(probe) : probe;
+      member="qcompare("+operand+","+left+","+std::to_string(kind)+")";
+     }
+     if(!result.empty())result+="&&";
+     result+=member;checkSize(result);
+    }
+    result="("+result+")";
+   }
+  }
+  std::vector<std::string> operands{left};bool equalities=result.empty();
+  while(true) {
+   std::string relation=takeComparisonRelation();
    if(relation.empty())break;
+   if(relation=="congruence") {
+    if(!result.empty())throw std::runtime_error("Group a congruence separately from other comparisons.");
+    std::string right=comparisonOperand();
+    if(!takeWord("qtexmodulus"))throw std::runtime_error("A congruence requires an explicit modulus.");
+    need('(');std::string modulus=expression();need(')');
+    result="qcompare(qresidue("+left+","+modulus+"),qresidue("+right+","+modulus+"),4)";
+    checkSize(result);return result;
+   }
+   const bool exactPrefix=equalities;
    equalities=equalities && (relation=="=" || relation=="==");
-   int kind=relation=="<" ? 0 : relation==">" ? 1 : relation=="<=" ? 2 : relation==">=" ? 3 : relation=="!=" ? 5 : 4;
-   std::string right=setUnion(),clause="qcompare("+left+","+right+","+std::to_string(kind)+")";
+   int kind=comparisonKind(relation);
+   size_t rightStart=p;std::string right;
+   const bool equality=relation=="=" || relation=="==";
+   const bool leadingSign=equality && takeSetOperator("±");
+   if(leadingSign)right="0";
+   else if((relation=="=" || relation=="==") && takeWord("qtexzerocolumn")) {
+    need('(');std::string minimum=setUnion();need(')');
+    right="qzerocolumnlike("+left+","+minimum+")";
+   } else {
+    if(!(allowSharedOperands && equality && groupedEquationInteger(right))) {
+     size_t negations=logicalNotCount();
+     right=applyLogicalNot(comparisonOperand(),negations);
+    }
+   }
+   if(leadingSign || (equality && takeSetOperator("±"))) {
+    // The additive tail belongs to both branches in a ± b + c.
+    bool zeroCenter=false;
+    auto alternatives=[&](const std::string &start) {
+     std::string magnitude=product(),center=additiveTail(start);
+     zeroCenter=center=="0";
+     return std::make_pair(zeroCenter ? magnitude : "qadd("+center+","+magnitude+")",
+                           zeroCenter ? "(-"+magnitude+")" : "qsub("+center+","+magnitude+")");
+    };
+    auto branches=alternatives(right);
+    std::string next=takeComparisonRelation();
+    if(!result.empty() || !next.empty()) {
+     if(!equalities)throw std::runtime_error("A shared sign requires an equality chain.");
+     std::vector<std::string> plus=operands,minus=operands;
+     // Each branch tests every operand using the same choice of sign.
+     for(;;) {
+      plus.push_back(branches.first);minus.push_back(branches.second);
+      if(plus.size()>128)throw std::runtime_error("An equality chain requires 3 to 128 operands.");
+      if(next.empty())break;
+      if(next!="=" && next!="==")throw std::runtime_error("A shared sign requires an equality chain.");
+      if(takeSetOperator("±"))branches=alternatives("0");
+      else {
+       std::string value=comparisonOperand();
+       branches=takeSetOperator("±") ? alternatives(value) : std::make_pair(value,value);
+      }
+      next=takeComparisonRelation();
+     }
+     result="("+equalityChain(plus,true)+"||"+equalityChain(minus,true)+")";
+     checkSize(result);return result;
+    }
+    const std::string &magnitude=branches.first;
+    if(zeroCenter && (left.find("qdag(")!=std::string::npos || magnitude.find("qnamedket(")!=std::string::npos ||
+                       magnitude.compare(0,10,"qketstate(")==0))
+     result="qsignedequal("+left+","+magnitude+")";
+    else result="qmember("+left+",qset(vector("+branches.first+","+branches.second+")))";
+    checkSize(result);
+    return result;
+   }
+   // In a quantified index declaration, j = 1,...,N lists the allowed
+   // integers. Commas separating ordinary function arguments stay local.
+   if(allowSharedOperands && relation=="=" && left.size()==1 && std::isalpha((unsigned char)left[0]) &&
+      !right.empty() && right.find_first_not_of("0123456789")==std::string::npos) {
+    size_t end=p;
+    if(take(',') && (takeSetOperator("...") || takeSetOperator("…"))) {
+     need(',');right="qindexrange("+right+","+setUnion()+")";relation="∈";equalities=false;
+    } else p=end;
+   }
+   // The column index in c = 0,...,n-1 or c in that integer range is a free variable.
+   if(left=="c" && (relation=="∈" || relation=="∉") && right.compare(0,12,"qindexrange(")==0)
+    left=indexableLabel(left);
+   // A sign condition on the free coefficient must survive substitution.
+   if(kind<4) {
+    if(left=="c" && right=="0")left="qcostparam("+indexableLabel(left)+")";
+    else if(left=="0" && right=="c")right="qcostparam("+indexableLabel(right)+")";
+   }
+   if(relation=="=" || relation=="==" || relation=="!=") {
+    preserveZeroWord(left,right);preserveZeroWord(right,left);
+    operands.back()=left;
+   }
+   if(right.compare(0,10,"qbigorder(")==0)equalities=false;
+   if(relation=="=" || relation=="==") {
+    prepareEquality(left,right);
+    operands.back()=left;
+   }
+   if(modularPowers && (relation=="∈" || relation=="∉")) {
+    std::string reduced=modularPowerMember(left,right);
+    if(reduced!=left) {
+     left=reduced;
+     if(!result.empty()) {
+      if(!exactPrefix || operands.size()<2)throw std::runtime_error("Group the modular power membership separately from this comparison.");
+      operands.back()=left;
+      result=operands.size()==2 ? "qcompare("+operands.front()+","+left+",4)" : equalityChain(operands,false);
+     }
+    }
+   }
+   std::string clause="qcompare("+left+","+right+","+std::to_string(kind)+")";
+   if(relation=="≈") {
+    clause=decimalMatch(left,right,s.substr(rightStart,p-rightStart));
+    if(clause.empty()) {
+     if(!exactPrefix || !takeComparisonRelation().empty())
+      throw std::runtime_error("A symbolic estimate must follow its exact operands and end the chain.");
+     std::string values="vector(";
+     for(size_t i=0;i<operands.size();++i) {if(i)values+=",";values+=operands[i];checkSize(values);}
+     return "qestimate("+values+"),"+right+")";
+    }
+   }
+   if(allowSharedOperands && kind<4 && take(','))clause=sharedBounds(left,kind,right);
    operands.push_back(right);
    if(relation=="∈" || relation=="∉") {clause="qmember("+left+","+right+")";if(relation=="∉")clause="!("+clause+")";}
    result=result.empty() ? clause : "("+result+"&&"+clause+")";checkSize(result);left=right;
   }
+  // A comma between complete equations joins simultaneous conditions.
+  // Function argument lists use comparison(false) and keep their commas.
+  if(allowSharedOperands && equalities && operands.size()==2 && take(',')) {
+   do {
+    bool finalEquation=takeWord("and");
+    std::string lhs=comparisonOperand(),relation=takeComparisonRelation();
+    if(relation!="=" && relation!="==")throw std::runtime_error("Expected an equation after the comma.");
+    std::string rhs=comparisonOperand();
+    preserveZeroWord(lhs,rhs);preserveZeroWord(rhs,lhs);
+    prepareEquality(lhs,rhs);
+    result="("+result+"&&qcompare("+lhs+","+rhs+",4))";checkSize(result);
+    if(finalEquation)break;
+   } while(take(','));
+   return result;
+  }
   if(equalities && operands.size()>2) {
-   result="qequalchain(vector(";
-   for(size_t k=0;k<operands.size();++k) {if(k)result+=",";result+=operands[k];checkSize(result);}
-   return result+"))";
+   // An equality chain ending in the Kronecker delta of two ket labels
+   // identifies bare |i> as an index. Explicit |+i> remains a phase state.
+   std::string &last=operands.back();
+   const std::string typedI=std::string(1,constantMarkerBegin)+"i"+constantMarkerEnd;
+   for(char label='a';label<='z';++label) {
+    std::string pair=typedI+","+label;
+    if(last!="(if(qcompare("+pair+",4),1,if(qcompare("+pair+",5),0,undefined)))")continue;
+    bool indexed=false;
+    for(const auto &term:operands)if(term.find(phaseKetMarker)!=std::string::npos &&
+       term.find("qketstate("+std::string(1,label)+")")!=std::string::npos)indexed=true;
+    if(indexed) {
+     replaceAll(last,typedI,"\"i\"");
+     for(auto &term:operands)replaceAll(term,std::string(1,phaseKetMarker),"qketstate(\"i\")");
+    }
+    break;
+   }
+   return equalityChain(operands,false);
   }
   return result.empty() ? left : result;
  }
- std::string logicalNot() {
+ size_t logicalNotCount() {
   size_t count=0;
   while(takeWord("not"))if(++count>128)throw std::runtime_error("Too many nested logical negations.");
-  std::string result=comparison();
+  return count;
+ }
+ std::string applyLogicalNot(std::string result,size_t count) {
   for(size_t k=0;k<count;++k) {result="!("+result+")";checkSize(result);}
   return result;
  }
- std::string logicalAnd() {
-  std::string result=logicalNot();
-  while(takeWord("and")) {result="("+result+"&&"+logicalNot()+")";checkSize(result);}
+ std::string logicalNot(bool allowSharedOperands) {
+  size_t count=logicalNotCount();
+  return applyLogicalNot(comparison(allowSharedOperands),count);
+ }
+ std::string logicalAnd(bool allowSharedOperands) {
+  std::string result=logicalNot(allowSharedOperands);
+  while(takeWord("and")) {result="("+result+"&&"+logicalNot(allowSharedOperands)+")";checkSize(result);}
   return result;
  }
- std::string logicalXor() {
-  std::string result=logicalAnd();
-  while(takeWord("xor")) {result="lxor("+result+","+logicalAnd()+")";checkSize(result);}
+ std::string logicalXor(bool allowSharedOperands) {
+  std::string result=logicalAnd(allowSharedOperands);
+  while(takeWord("xor")) {result="lxor("+result+","+logicalAnd(allowSharedOperands)+")";checkSize(result);}
   return result;
  }
- std::string expression() {
-  std::string result=logicalXor();
-  while(takeWord("or")) {result="("+result+"||"+logicalXor()+")";checkSize(result);}
+ std::string logicalOr(bool allowSharedOperands) {
+  std::string result=logicalXor(allowSharedOperands);
+  while(takeWord("or")) {result="("+result+"||"+logicalXor(allowSharedOperands)+")";checkSize(result);}
+  return result;
+ }
+ // In a biconditional, brackets around one predicate are logical grouping.
+ // Explicit vectors and multi-entry bracket literals retain their own shape.
+ std::string equivalenceOperand(std::string value,size_t start) {
+  if(s[start]=='[' && value.size()>8 && value.compare(0,7,"vector(")==0)
+   value=value.substr(7,value.size()-8);
+  // The two unary applications in a collision predicate refer to the same
+  // function. Keep them as applications until a graph is supplied.
+  if(value.size()<19 || value.compare(0,9,"qcompare(")!=0)return value;
+  const char name=value[9];
+  if(name<'a' || name>'z' || name=='i' || name=='e')return value;
+  size_t pos=9;
+  for(unsigned call=0;call<2;++call) {
+   if(pos+2>=value.size() || value[pos++]!=name || value[pos++]!='(')return value;
+   unsigned depth=1;char quote=0;
+   while(pos<value.size() && depth) {
+    char c=value[pos++];
+    if(quote) {if(c==quote)quote=0;continue;}
+    if(c=='"' || c=='\'')quote=c;
+    else if(c=='(' || c=='[')++depth;
+    else if(c==')' || c==']')--depth;
+    else if(c==',' && depth==1)return value;
+   }
+   if(pos>=value.size() || value[pos++]!=',')return value;
+  }
+  if(value.substr(pos)!="4)")return value;
+  return graphCalls(value,std::string(1,name));
+ }
+ std::string expression(bool allowSharedOperands=false) {
+  ws();size_t start=p;
+  // A left arrow binds the target on its right hand side as a scalar.
+  // Return the update rule itself so evaluation never mutates the session.
+  if(p<s.size() && ((s[p]>='a' && s[p]<='z') || (s[p]>='A' && s[p]<='Z'))) {
+   std::string target(1,s[p++]);
+   if(takeSetOperator("←")) {
+    if(!updateVariable.empty())throw std::runtime_error("Nested scalar updates are unsupported.");
+    updateVariable=target;
+    std::string body=logicalOr(false);
+    updateVariable.clear();
+    return "qscalarupdate("+indexableLabel(target)+","+body+")";
+   }
+   p=start;
+  }
+  std::string result=logicalOr(allowSharedOperands);
+  if(take(':')) {
+   std::string domain=setUnion();
+   if(!takeSetOperator("→"))throw std::runtime_error("A function signature requires a domain and a codomain separated by an arrow.");
+   result="qfunctiontype("+result+","+domain+","+setUnion()+")";checkSize(result);
+  }
+  if(takeSetOperator("↦")) {
+   size_t imageStart=p;
+   std::string image=logicalOr(false);
+   const std::string arrow="↦";
+   std::string input=labelText(s.substr(start,imageStart-start-arrow.size()));
+   std::string output=labelText(s.substr(imageStart,p-imageStart));
+   if(!input.empty() && !output.empty() && input.find_first_not_of("01")==std::string::npos &&
+      output.find_first_not_of("01")==std::string::npos) {
+    if(input.size()>1024 || output.size()>1024)throw std::runtime_error("A binary word may contain up to 1024 binary digits.");
+    result="qtuple(vector(qbitlabel("+binaryNumeral(input)+","+std::to_string(input.size())+
+           "),qbitlabel("+binaryNumeral(output)+","+std::to_string(output.size())+")))";
+   } else if(input.size()==3 && input.find_first_not_of("abcdefghijklmnopqrstuvwxyz")==std::string::npos &&
+             input[0]!=input[1] && input[0]!=input[2] && input[1]!=input[2] &&
+             output=="majority("+input.substr(0,1)+","+input.substr(1,1)+","+input.substr(2,1)+")") {
+    // A three-bit majority decoder is a finite graph on all eight words.
+    result="qset(vector(";
+    for(unsigned word=0;word<8;++word) {
+     if(word)result+=",";
+     unsigned votes=(word>>2)+((word>>1)&1)+(word&1);
+     result+="qtuple(vector(qbitlabel("+std::to_string(word)+",3),qbitlabel("+std::to_string(votes>=2)+",1)))";
+    }
+    result+="))";
+   } else result="qstateaction("+result+","+image+")";
+   checkSize(result);
+  }
+  if(!takeWord("iff"))return result;
+  result=equivalenceOperand(result,start);
+  do {
+   ws();start=p;std::string right=logicalOr(allowSharedOperands);
+   result="qiff("+result+","+equivalenceOperand(right,start)+")";checkSize(result);
+  } while(takeWord("iff"));
   return result;
  }
  public:
- explicit Parser(std::string text,bool spin=false):spinContext(spin),s(text) {}
- std::string run() { auto out=expression(); ws(); if(p!=s.size()) throw std::runtime_error("Unexpected notation at byte "+std::to_string(p+1)); replaceAll(out,std::string(1,phaseKetMarker),"(matrix(2,1,[1,i])/sqrt(2))");checkSize(out);return withoutLabelMarkers(out); }
+ explicit Parser(std::string text,bool spin=false,bool sets=false,bool scalars=false,bool modular=false,bool oracles=false,bool words=false,bool gf2=false):spinContext(spin),setNotation(sets),scalarNotation(scalars),modularPowers(modular),binaryOracles(oracles),binaryWordNotation(words),gf2Products(gf2),s(text) {}
+ std::string run() {
+  auto out=expression(true);ws();
+  if(p!=s.size())throw std::runtime_error("Unexpected notation at byte "+std::to_string(p+1));
+  if(!copiedBinders.empty()) {
+   // Each scoped declaration has its own fresh key, including repeated copies.
+   size_t at=0;
+   while((at=out.find_first_of("\"'",at))!=std::string::npos) {
+    size_t end=out.find(out[at],at+1);if(end==std::string::npos)break;
+    auto name=copiedBinders.find(out.substr(at,end+1-at));
+    if(name==copiedBinders.end())at=end+1;
+    else {out.replace(at,end+1-at,name->second);at+=name->second.size();}
+   }
+  }
+  replaceAll(out,std::string(1,phaseKetMarker),"(matrix(2,1,[1,i])/sqrt(2))");
+  checkSize(out);return withoutLabelMarkers(out);
+ }
 };
 
 }
@@ -1860,13 +3285,20 @@ std::string expandIndexedSpin(const std::string &input,bool &found) {
 }
 std::string translateQuantum(const std::string &expression) {
  if(expression.size()>32768) throw std::runtime_error("Quantum input exceeds 32768 bytes.");
- if(expression.find(labelMarkerBegin)!=std::string::npos || expression.find(labelMarkerEnd)!=std::string::npos || expression.find(constantMarkerBegin)!=std::string::npos || expression.find(constantMarkerEnd)!=std::string::npos || expression.find(phaseKetMarker)!=std::string::npos || expression.find(subsystemLabelBegin)!=std::string::npos || expression.find(subsystemLabelEnd)!=std::string::npos)throw std::runtime_error("Quantum input contains reserved control characters.");
- std::string s=unicodeArithmetic(quantumWhitespace(expression));
+ if(expression.find(outcomeIndexMarker)!=std::string::npos || expression.find(labelMarkerBegin)!=std::string::npos || expression.find(labelMarkerEnd)!=std::string::npos || expression.find(constantMarkerBegin)!=std::string::npos || expression.find(constantMarkerEnd)!=std::string::npos || expression.find(phaseKetMarker)!=std::string::npos || expression.find(subsystemLabelBegin)!=std::string::npos || expression.find(subsystemLabelEnd)!=std::string::npos)throw std::runtime_error("Quantum input contains reserved control characters.");
+ std::string s=unicodeArithmetic(quantumWhitespace(expression,true));
  for(const auto &pair : std::map<std::string,std::string>{{"⟪","<<"},{"⟫",">>"},{"⟨","<"},{"⟩",">"},{"∣","|"},{"⊗","@"},{"⊕","#"},{"†","~"},{"−","-"},{"π","pi"},{"σ_x","X"},{"σ_y","Y"},{"σ_z","Z"}}) replaceAll(s,pair.first,pair.second);
  for(const auto &pair : std::map<std::string,std::string>{{"≤","<="},{"≥",">="},{"≼","<="},{"≽",">="},{"⪯","<="},{"⪰",">="},{"≺","<"},{"≻",">"},{"≠","!="},{"∧"," and "},{"∨"," or "},{"¬"," not "},{"⊻"," xor "}})replaceAll(s,pair.first,pair.second);
- s=quantumTeX(s);
+ const size_t first=s.find_first_not_of(" \t\r\n");
+ const bool modular=first!=std::string::npos && s.compare(first,10,"modpowers:")==0;
+ const bool words=first!=std::string::npos && s.compare(first,8,"bitword:")==0;
+ const bool oracles=first!=std::string::npos && s.compare(first,8,"oracles:")==0;
+ const bool gf2=first!=std::string::npos && s.compare(first,4,"gf2:")==0;
+ bool sets=false,scalars=false;
+ s=quantumTeX(s,nullptr,&sets,&scalars);
+ if(s.find_first_of("\r\n")!=std::string::npos)s=quantumWhitespace(s);
  for(const auto &pair : std::map<std::string,std::string>{{"σ_x","X"},{"σ_y","Y"},{"σ_z","Z"}}) replaceAll(s,pair.first,pair.second);
  replaceAll(s,"^{~}","~"); replaceAll(s,"^~","~");
  bool spin=false;s=expandIndexedSpin(unicodePowers(s),spin);
- return Parser(s,spin).run();
+ return Parser(s,spin,sets,scalars || modular,modular,oracles,words,gf2).run();
 }
