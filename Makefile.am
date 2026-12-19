@@ -850,3 +850,178 @@ EXTRA_DIST += windows/dev13-notebooks/contracts/qb025.json windows/dev13-noteboo
 EXTRA_DIST += windows/dev13-notebooks/contracts/qb031.json windows/dev13-notebooks/witnesses/qb031.py
 EXTRA_DIST += windows/dev13-notebooks/contracts/qb032.json windows/dev13-notebooks/witnesses/qb032.py
 EXTRA_DIST += windows/dev13-notebooks/contracts/qb033.json windows/dev13-notebooks/witnesses/qb033.py
+
+# Published REL-30 verification and per-source audit records (2026-12-19).
+EXTRA_DIST += docs/learning-evidence/rel30/aud-112-inventories-replay.json \
+	docs/learning-evidence/rel30/dev-release-verification.json \
+	docs/learning-evidence/rel30/disc02-verification.json \
+	docs/learning-evidence/rel30/ibm001-027-replay.json \
+	docs/learning-evidence/rel30/ibm019-024-replay.json \
+	docs/learning-evidence/rel30/qbraid-audit-summary.json \
+	docs/learning-evidence/IBM-001.md \
+	docs/learning-evidence/IBM-002.md \
+	docs/learning-evidence/IBM-003.md \
+	docs/learning-evidence/IBM-004.md \
+	docs/learning-evidence/IBM-006.md \
+	docs/learning-evidence/IBM-007.md \
+	docs/learning-evidence/IBM-008.md \
+	docs/learning-evidence/IBM-009.md \
+	docs/learning-evidence/IBM-010.md \
+	docs/learning-evidence/IBM-011.md \
+	docs/learning-evidence/IBM-012.md \
+	docs/learning-evidence/IBM-013.md \
+	docs/learning-evidence/IBM-014.md \
+	docs/learning-evidence/IBM-015.md
+EXTRA_DIST += docs/learning-evidence/IBM-016.md \
+	docs/learning-evidence/IBM-017.md \
+	docs/learning-evidence/IBM-018.md \
+	docs/learning-evidence/IBM-019.md \
+	docs/learning-evidence/IBM-020.md \
+	docs/learning-evidence/IBM-021.md \
+	docs/learning-evidence/IBM-022.md \
+	docs/learning-evidence/IBM-023.md \
+	docs/learning-evidence/IBM-024.md \
+	docs/learning-evidence/IBM-025.md \
+	docs/learning-evidence/IBM-026.md \
+	docs/learning-evidence/IBM-027.md \
+	docs/learning-evidence/IBM-031.md \
+	docs/learning-evidence/IBM-032.md \
+	docs/learning-evidence/IBM-036.md \
+	docs/learning-evidence/IBM-037.md \
+	docs/learning-evidence/IBM-038.md \
+	docs/learning-evidence/IBM-040.md \
+	docs/learning-evidence/IBM-041.md \
+	docs/learning-evidence/IBM-042.md
+EXTRA_DIST += docs/learning-evidence/IBM-045.md \
+	docs/learning-evidence/IBM-046.md \
+	docs/learning-evidence/IBM-047.md \
+	docs/learning-evidence/IBM-048.md \
+	docs/learning-evidence/IBM-049.md \
+	docs/learning-evidence/IBM-050.md \
+	docs/learning-evidence/IBM-051.md \
+	docs/learning-evidence/IBM-052.md \
+	docs/learning-evidence/IBM-053.md \
+	docs/learning-evidence/IBM-054.md \
+	docs/learning-evidence/IBM-055.md \
+	docs/learning-evidence/IBM-056.md \
+	docs/learning-evidence/IBM-057.md \
+	docs/learning-evidence/IBM-058.md \
+	docs/learning-evidence/IBM-059.md \
+	docs/learning-evidence/IBM-060.md \
+	docs/learning-evidence/IBM-061.md \
+	docs/learning-evidence/IBM-062.md \
+	docs/learning-evidence/IBM-063.md \
+	docs/learning-evidence/IBM-064.md
+EXTRA_DIST += docs/learning-evidence/IBM-065.md \
+	docs/learning-evidence/IBM-067.md \
+	docs/learning-evidence/IBM-068.md \
+	docs/learning-evidence/IBM-069.md \
+	docs/learning-evidence/IBM-070.md \
+	docs/learning-evidence/IBM-071.md \
+	docs/learning-evidence/IBM-072.md \
+	docs/learning-evidence/IBM-073.md \
+	docs/learning-evidence/IBM-074.md \
+	docs/learning-evidence/IBM-075.md \
+	docs/learning-evidence/IBM-076.md \
+	docs/learning-evidence/IBM-077.md \
+	docs/learning-evidence/IBM-078.md \
+	docs/learning-evidence/IBM-079.md \
+	docs/learning-evidence/IBM-081.md \
+	docs/learning-evidence/IBM-082.md \
+	docs/learning-evidence/IBM-083.md \
+	docs/learning-evidence/IBM-084.md \
+	docs/learning-evidence/IBM-085.md \
+	docs/learning-evidence/IBM-086.md
+EXTRA_DIST += docs/learning-evidence/IBM-087.md \
+	docs/learning-evidence/IBM-088.md \
+	docs/learning-evidence/IBM-089.md \
+	docs/learning-evidence/IBM-091.md \
+	docs/learning-evidence/IBM-092.md \
+	docs/learning-evidence/IBM-093.md \
+	docs/learning-evidence/IBM-094.md \
+	docs/learning-evidence/IBM-095.md \
+	docs/learning-evidence/IBM-096.md \
+	docs/learning-evidence/IBM-097.md \
+	docs/learning-evidence/IBM-098.md \
+	docs/learning-evidence/IBM-099.md \
+	docs/learning-evidence/IBM-100.md \
+	docs/learning-evidence/IBM-101.md \
+	docs/learning-evidence/IBM-102.md \
+	docs/learning-evidence/IBM-103.md \
+	docs/learning-evidence/IBM-104.md \
+	docs/learning-evidence/IBM-105.md \
+	docs/learning-evidence/IBM-106.md \
+	docs/learning-evidence/IBM-107.md
+EXTRA_DIST += docs/learning-evidence/IBM-108.md \
+	docs/learning-evidence/IBM-109.md \
+	docs/learning-evidence/IBM-110.md \
+	docs/learning-evidence/IBM-111.md \
+	docs/learning-evidence/IBM-112.md \
+	docs/learning-evidence/IBM-113.md \
+	docs/learning-evidence/IBM-114.md \
+	docs/learning-evidence/IBM-115.md \
+	docs/learning-evidence/IBM-116.md \
+	docs/learning-evidence/IBM-117.md \
+	docs/learning-evidence/IBM-118.md \
+	docs/learning-evidence/IBM-119.md \
+	docs/learning-evidence/IBM-120.md \
+	docs/learning-evidence/IBM-121.md \
+	docs/learning-evidence/IBM-122.md \
+	docs/learning-evidence/IBM-123.md \
+	docs/learning-evidence/IBM-124.md \
+	docs/learning-evidence/IBM-125.md \
+	docs/learning-evidence/IBM-126.md \
+	docs/learning-evidence/IBM-127.md
+EXTRA_DIST += docs/learning-evidence/IBM-129.md \
+	docs/learning-evidence/IBM-130.md \
+	docs/learning-evidence/IBM-131.md \
+	docs/learning-evidence/IBM-132.md \
+	docs/learning-evidence/IBM-133.md \
+	docs/learning-evidence/IBM-139.md \
+	docs/learning-evidence/MOD-001.md \
+	docs/learning-evidence/MOD-002.md \
+	docs/learning-evidence/MOD-003.md \
+	docs/learning-evidence/MOD-004.md \
+	docs/learning-evidence/MOD-005.md \
+	docs/learning-evidence/MOD-006.md \
+	docs/learning-evidence/MOD-007.md \
+	docs/learning-evidence/MOD-008.md \
+	docs/learning-evidence/MOD-009.md \
+	docs/learning-evidence/MOD-010.md \
+	docs/learning-evidence/MOD-011.md \
+	docs/learning-evidence/MOD-012.md \
+	docs/learning-evidence/MOD-013.md \
+	docs/learning-evidence/QB-001.md
+EXTRA_DIST += docs/learning-evidence/QB-002.md \
+	docs/learning-evidence/QB-007.md \
+	docs/learning-evidence/QB-008.md \
+	docs/learning-evidence/QB-009.md \
+	docs/learning-evidence/QB-010.md \
+	docs/learning-evidence/QB-011.md \
+	docs/learning-evidence/QB-012.md \
+	docs/learning-evidence/QB-013.md \
+	docs/learning-evidence/QB-014.md \
+	docs/learning-evidence/QB-015.md \
+	docs/learning-evidence/QB-016.md \
+	docs/learning-evidence/QB-017.md \
+	docs/learning-evidence/QB-018.md \
+	docs/learning-evidence/QB-019.md \
+	docs/learning-evidence/QB-020.md \
+	docs/learning-evidence/QB-021.md \
+	docs/learning-evidence/QB-022.md \
+	docs/learning-evidence/QB-023.md \
+	docs/learning-evidence/QB-024.md \
+	docs/learning-evidence/QB-025.md
+EXTRA_DIST += docs/learning-evidence/QB-026.md \
+	docs/learning-evidence/QB-027.md \
+	docs/learning-evidence/QB-028.md \
+	docs/learning-evidence/QB-029.md \
+	docs/learning-evidence/QB-030.md \
+	docs/learning-evidence/QB-031.md \
+	docs/learning-evidence/QB-032.md \
+	docs/learning-evidence/QB-033.md \
+	docs/learning-evidence/QB-034.md \
+	docs/learning-evidence/QB-035.md \
+	docs/learning-evidence/QB-036.md \
+	docs/learning-evidence/QB-037.md \
+	docs/learning-evidence/QB-038.md

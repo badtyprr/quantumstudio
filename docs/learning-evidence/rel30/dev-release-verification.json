@@ -1,0 +1,397 @@
+{
+  "release_id": "REL-30",
+  "release_tag": "checkpoint-8ec1f2ed",
+  "release_url": "https://github.com/badtyprr/quantumstudio/releases/tag/checkpoint-8ec1f2ed",
+  "merged_pr": 792,
+  "merged_master_revision": "8ec1f2ed00ba3d392ecbf256032373e00518f3c4",
+  "verified_date": "2026-12-19",
+  "artifacts": {
+    "windows_zip": {
+      "name": "QuantumStudio-Windows-x64.zip",
+      "sha256": "135B632106AD4B10CA7688A5B9449699629003E8DCB79BED1E61AB1D8AACC411",
+      "verified_zip_entries": 539,
+      "anonymous_public_download_sha256_match": true
+    },
+    "source_archive": {
+      "name": "QuantumStudio-source.tar.gz",
+      "sha256": "A98D617C8B97224B710528CE12BE3727C9DCE2F63F1C0B000CF1AE574BF023F9",
+      "anonymous_public_download_sha256_match": true
+    },
+    "extracted_binaries_sha256": {
+      "quantum-worker.exe": "8DAA99741F292E6BC77AE0F88C17C53801394CF8668FE4DD5C7294ACADAF546F",
+      "qalc.exe": "0601C497A6A5EE8A64FD4BD1E46FD94076B28732B601D85A8A68F88B2F4FA65E",
+      "QuantumStudio.exe": "CA7E10DB6F037BB0E1B4E4069D08F0159E95439ED375F97FC3CA2D60B61205B8",
+      "qasm-import/qasm-import.exe": "628B3D650E79B75BFB97F8861D0C4FF3C2ADBC6ABD255AE21AC6613DA7CC26ED"
+    }
+  },
+  "native_make_check": {
+    "src_suite": {
+      "total": 96,
+      "pass": 95,
+      "skip": 1,
+      "skipped_tests": [
+        "threadtest.exe"
+      ],
+      "fail": 0,
+      "error": 0
+    },
+    "top_level_dev15_suite": {
+      "total": 4,
+      "pass": 4,
+      "skip": 0,
+      "fail": 0,
+      "error": 0
+    }
+  },
+  "dev_checks": {
+    "DEV-04": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "replay-ibm034-signed-ket.py quantum-worker.exe",
+          "exit_code": 0,
+          "result": "Verified both original formulas, Copy re-entry and 33 exact substitutions"
+        },
+        {
+          "command": "replay-ibm037-outcomes.py quantum-worker.exe",
+          "exit_code": 0,
+          "result": "Verified ordered matrix products and named outcomes"
+        },
+        {
+          "command": "IBM-033 M056/M064/M067/M076/M080/M111 direct worker checks",
+          "exit_code": 0,
+          "result": "8/8 exact JSON results"
+        }
+      ]
+    },
+    "DEV-05": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "check-ibm020-bound-oracle.py",
+          "exit_code": 0
+        },
+        {
+          "command": "check-ibm020-parity-reentry.py",
+          "exit_code": 0
+        },
+        {
+          "command": "check-ibm020-classical-queries.py",
+          "exit_code": 0
+        },
+        {
+          "command": "check-ibm020-query-cost.py",
+          "exit_code": 0
+        },
+        {
+          "command": "replay-ibm020-formulas.py",
+          "exit_code": 0,
+          "result": "Verified 168 source formulas and 443 bound results"
+        },
+        {
+          "command": "replay-ibm037-outcomes.py",
+          "exit_code": 0
+        },
+        {
+          "note": "check-ibm020-oracle-semantics.py asserts the superseded historical buggy scalar outputs (f=1/11 and x=0||z=0) and intentionally raises ValueError now that REL-30 preserves the corrected semantics."
+        }
+      ]
+    },
+    "DEV-10": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "replay-single-system-probabilities.py",
+          "exit_code": 0,
+          "result": "Verified seven source equations, seven changed distributions and four invalid inputs"
+        },
+        {
+          "command": "IBM-033 M036/M069 direct worker checks",
+          "exit_code": 0
+        },
+        {
+          "command": "IBM-038 M048 ($0, 1, \\ldots, 9$)",
+          "exit_code": 0,
+          "result": "vector(0,1,2,3,4,5,6,7,8,9)"
+        }
+      ]
+    },
+    "DEV-11": {
+      "status": "Verified on REL-30 (finite scope; general topology/noisy hardware open)",
+      "checks": [
+        {
+          "command": "qcompactisstabilizer([[5,18,12,0],[5,9,6,0],[5,20,3,0],[5,10,17,0]],[5,0,0,0])",
+          "exit_code": 0,
+          "result": "1"
+        },
+        {
+          "command": "qcompactisstabilizer(...,[5,0,0,2])",
+          "exit_code": 0,
+          "result": "0"
+        },
+        {
+          "command": "qcompactlogicals([[5,18,12,0],[5,9,6,0],[5,20,3,0],[5,10,17,0]])",
+          "exit_code": 0,
+          "result": "matrix(2,4,[5,31,0,0,5,12,1,0])"
+        },
+        {
+          "command": "replay-released-teleportation.py extracted/QuantumStudio",
+          "exit_code": 0,
+          "result": "15 single-wire syndromes, 28 circuits, exact_max_error=0.0, sampled_max_error<=0.005"
+        },
+        {
+          "note": "902 compact Pauli C++ checks and 582 notation checks passed during REL-30 release build."
+        }
+      ]
+    },
+    "DEV-12": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "src/quantum-eigensystem-worker-test.py quantum-worker.exe",
+          "exit_code": 0,
+          "result": "PASS: 44 Hermitian eigensystem worker requests"
+        },
+        {
+          "command": "qhgeigenvalues([[2,0],[0,3]],[[1,0],[0,1]])",
+          "exit_code": 0
+        },
+        {
+          "command": "qhgeigenvaluesreg([[1,1],[1,1]],[[1,1],[1,1]],1e-6)",
+          "exit_code": 0
+        },
+        {
+          "command": "quantum:qstepvalue(T \u2190 ceil(5T/4), 5)",
+          "exit_code": 0,
+          "result": "7"
+        },
+        {
+          "command": "replay-ibm034-symbolic-estimates.py",
+          "exit_code": 0,
+          "result": "Passed 114 checks"
+        },
+        {
+          "command": "replay-ibm034-estimates.py",
+          "exit_code": 0
+        }
+      ]
+    },
+    "DEV-13": {
+      "status": "Verified on REL-30 (local contracts; live cloud provider credentials external)",
+      "checks": [
+        {
+          "command": "windows/test-package-notebooks.py",
+          "exit_code": 0,
+          "result": "1/1 OK"
+        },
+        {
+          "command": "windows/dev13-notebooks/test_execution.py (dev13-ibm019-20261104)",
+          "exit_code": 0,
+          "result": "92/92 OK"
+        },
+        {
+          "contracts_registered": 40,
+          "qb_contracts": 30
+        }
+      ]
+    },
+    "DEV-14": {
+      "status": "Verified on REL-30 (bounded static/adaptive QIR & CUDA-Q base; remote GPU/QPU external)",
+      "checks": [
+        {
+          "command": "windows/dev13-notebooks/test_qir_import.py",
+          "exit_code": 0,
+          "result": "28/28 OK"
+        },
+        {
+          "command": "windows/build-qir-import-test.ps1",
+          "exit_code": 0
+        },
+        {
+          "command": "windows/dev13-notebooks/test_qir_import_native.py",
+          "exit_code": 0,
+          "result": "100/100 checks (25 cases x 2 formats x 2 engines)"
+        }
+      ]
+    },
+    "DEV-15": {
+      "status": "Offline adapters verified on REL-30; live cloud submission/credentials/hardware external",
+      "checks": [
+        {
+          "command": "4 offline adapter suites under python -B",
+          "exit_code": 0,
+          "result": "49/49 OK (40 + 3 + 3 + 3)"
+        },
+        {
+          "command": "4 offline adapter suites under python -B -O",
+          "exit_code": 0,
+          "result": "49/49 OK (40 + 3 + 3 + 3)"
+        }
+      ]
+    },
+    "DEV-16": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "windows/test-qasm-source-bundle.py",
+          "exit_code": 0,
+          "result": "35/35 OK"
+        },
+        {
+          "command": "windows/test-qasm-file-import.py --frozen qasm-import.exe",
+          "exit_code": 0,
+          "result": "33/33 OK"
+        },
+        {
+          "command": "windows/test-source-import-bridge.ps1 -Distribution extracted/QuantumStudio",
+          "exit_code": 0,
+          "result": "PASS: 26 frozen source-import bridge checks"
+        }
+      ]
+    },
+    "DEV-18": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "factor(3402823669209384634633740743176823109843098343,2)",
+          "exit_code": 0,
+          "elapsed_ms": 3599.2,
+          "result": "matrix(3,2,[3,2,74519450661011221,1,5073729280707932631243580787,1])",
+          "copy_reentry_exact": true
+        }
+      ]
+    },
+    "DEV-19": {
+      "status": "Verified on REL-30",
+      "checks": [
+        {
+          "command": "replay-ibm024-costs.py",
+          "exit_code": 0
+        },
+        {
+          "command": "replay-ibm024-formulas.py",
+          "exit_code": 0,
+          "result": "Verified 170 source formulas and 278 bound results"
+        },
+        {
+          "command": "replay-ibm029-binary-logs.py",
+          "exit_code": 0
+        },
+        {
+          "command": "replay-ibm029-ring-context.py",
+          "exit_code": 0,
+          "result": "255 congruences, 82 inverses, 54 nonunit diagnostics"
+        },
+        {
+          "command": "replay-ibm029-adjacent-congruence.py",
+          "exit_code": 0
+        },
+        {
+          "command": "replay-ibm029-width-bound.py",
+          "exit_code": 0,
+          "result": "532 moduli, 7 growth checks"
+        },
+        {
+          "command": "quantum:log_2(2^128)",
+          "exit_code": 0,
+          "result": "128"
+        }
+      ]
+    }
+  },
+  "corpus_replays": {
+    "aud_112_inventories": {
+      "inventory_files": 112,
+      "total_rows": 8496,
+      "unique_literals": 3414,
+      "prior_exact": 7710,
+      "prior_diagnostic": 786,
+      "rel30_exact": 7952,
+      "rel30_approximate": 0,
+      "rel30_diagnostic": 544,
+      "improved_to_accepted": 242,
+      "regressed_to_diagnostic": 0
+    },
+    "ibm001_018": {
+      "lessons": 18,
+      "occurrences": 2110,
+      "rel30_exact": 2001,
+      "rel30_diagnostic": 109,
+      "integrated_exact": 1948,
+      "integrated_diagnostic": 162,
+      "regressions": []
+    },
+    "ibm026_027": [
+      {
+        "lesson": "IBM026",
+        "source": "https://github.com/Qiskit/documentation/blob/f842259423a7adc9adeafd54153cdb5d3c5b680b/learning/courses/fundamentals-of-quantum-algorithms/phase-estimation-and-factoring/introduction.ipynb",
+        "sha256": "ce4e2e6a9fa01f1d6a65551f0dff19740e524620bb41c434f9bd9e3f1f310787",
+        "rows": 0,
+        "rel30_exact": 0,
+        "rel30_diagnostic": 0,
+        "regressions": []
+      },
+      {
+        "lesson": "IBM027",
+        "source": "https://github.com/Qiskit/documentation/blob/f842259423a7adc9adeafd54153cdb5d3c5b680b/learning/courses/fundamentals-of-quantum-algorithms/phase-estimation-and-factoring/phase-estimation-problem.ipynb",
+        "sha256": "64df86108de2261d346c56c7b6ea16ac70058718e16207075b4f47d89e069e12",
+        "rows": 97,
+        "rel30_exact": 97,
+        "rel30_diagnostic": 0,
+        "regressions": []
+      }
+    ],
+    "ibm019_024": {
+      "IBM-019": {
+        "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/deutsch-algorithm.ipynb",
+        "notebook_sha256": "e7dbe4d7175edf2376dc598021245b7308ac9d401fcb083b356b3072a06fef27",
+        "script": "docs/learning-evidence/aud01/replay-ibm019-formulas.py",
+        "exit_code": 0,
+        "stdout": "Passed 69 source formulas, 195 binding checks and 20 circuit checks",
+        "stderr": ""
+      },
+      "IBM-020": {
+        "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/deutsch-jozsa-algorithm.ipynb",
+        "notebook_sha256": "eb5801cde14e135802785c00092569b141deba7f3c091550b0ef0826654fc0a4",
+        "script": "docs/learning-evidence/aud01/replay-ibm020-formulas.py",
+        "exit_code": 0,
+        "stdout": "Verified 168 source formulas and 443 bound results.",
+        "stderr": ""
+      },
+      "IBM-021": {
+        "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/simon-algorithm.ipynb",
+        "notebook_sha256": "2a53c7740281662c4c68fd9b3a9492c3615ea3bbfead3c0d3cce9f2fab698f7a",
+        "script": "docs/learning-evidence/aud01/replay-ibm021-formulas.py",
+        "exit_code": 0,
+        "stdout": "Verified 174 inputs covering 177 occurrences and 462 bound results.",
+        "stderr": ""
+      },
+      "IBM-024": {
+        "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-algorithmic-foundations/measuring-computational-cost.ipynb",
+        "notebook_sha256": "554cc9694595ec167fb501776310e6bfdfe0a87a5c638d2c79ba8a4fdf09bbcd",
+        "script": "docs/learning-evidence/aud01/replay-ibm024-formulas.py",
+        "exit_code": 0,
+        "stdout": "Verified 170 source formulas and 278 bound results.",
+        "stderr": ""
+      }
+    },
+    "disc02": {
+      "origins_verified": 203,
+      "origins_total": 203,
+      "resources_total": 1752,
+      "metadata_definitions": 37,
+      "urls_missing_from_target": 0
+    },
+    "qbraid": {
+      "total": 38,
+      "local_corpus_verified": 35,
+      "with_dev13_contract": 30,
+      "with_external_or_platform_boundaries": 29
+    }
+  },
+  "explicit_external_blocks": [
+    "DISC-05: qBook chapter catalog requires authenticated qBraid organization sign-in (access-blocked).",
+    "DEV-15 / MOD-* / QB-*: Live remote cloud provider jobs (IBM Quantum QPU, Amazon Braket, Pasqal, Aquila, GPU TN, hosted CUDA-Q, qBraid cloud API) require external credentials and hardware.",
+    "QB-015 / QB-017: Upstream generated QIR programs contain out-of-bounds/unmeasured record slots and are intentionally rejected rather than silently altered."
+  ]
+}

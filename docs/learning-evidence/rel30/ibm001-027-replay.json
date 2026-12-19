@@ -1,0 +1,270 @@
+{
+  "release_tag": "checkpoint-8ec1f2ed",
+  "worker_sha256": "8daa99741f292e6bc77ae0f88c17c53801394cf8668fe4dd5c7294acadaf546f",
+  "ibm001_018_totals": {
+    "lessons": 18,
+    "occurrences": 2110,
+    "rel30_exact": 2001,
+    "rel30_diagnostic": 109,
+    "integrated_exact": 1948,
+    "integrated_diagnostic": 162,
+    "regressions": []
+  },
+  "ibm001_018_lessons": [
+    {
+      "lesson": "IBM-001",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/density-matrices/introduction.ipynb",
+      "source_sha256": "cf11a27a0c9789af7a330d2eb80b59e84bfe8c26fe015c331c21261f414ee563",
+      "occurrences": 0,
+      "rel30_counts": {},
+      "rel30_exact": 0,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 0,
+      "integrated_diagnostic": 0
+    },
+    {
+      "lesson": "IBM-002",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/density-matrices/density-matrix-basics.ipynb",
+      "source_sha256": "784e96f7c4b5b905384f91241a024c3828e2259f0f4d05f05bd4b2cca0cd2562",
+      "occurrences": 76,
+      "rel30_counts": {
+        "exact": 76
+      },
+      "rel30_exact": 76,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 73,
+      "integrated_diagnostic": 3
+    },
+    {
+      "lesson": "IBM-003",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/density-matrices/convex-combinations.ipynb",
+      "source_sha256": "668d5081fe1a43b51446593573cd3b763a74067736c49ef5df1a5ff29809acbd",
+      "occurrences": 168,
+      "rel30_counts": {
+        "exact": 167,
+        "diagnostic": 1
+      },
+      "rel30_exact": 167,
+      "rel30_diagnostic": 1,
+      "integrated_exact": 163,
+      "integrated_diagnostic": 5
+    },
+    {
+      "lesson": "IBM-004",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/density-matrices/bloch-sphere.ipynb",
+      "source_sha256": "b604993a890e6d2f3d4e5ea470edd4b4ac1df361a9823f2c8a1c54dcd66b3c4b",
+      "occurrences": 103,
+      "rel30_counts": {
+        "exact": 103
+      },
+      "rel30_exact": 103,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 100,
+      "integrated_diagnostic": 3
+    },
+    {
+      "lesson": "IBM-005",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/density-matrices/multiple-systems.ipynb",
+      "source_sha256": "6e2f80e297c2533cfd205ec2e9322f75df8d17e79081590940240b29baa54ef5",
+      "occurrences": 145,
+      "rel30_counts": {
+        "exact": 134,
+        "diagnostic": 11
+      },
+      "rel30_exact": 134,
+      "rel30_diagnostic": 11,
+      "integrated_exact": 125,
+      "integrated_diagnostic": 20
+    },
+    {
+      "lesson": "IBM-006",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/quantum-channels/introduction.ipynb",
+      "source_sha256": "156a5c1b6d0add6b0bae982b2722a99cb253f0c73e14a06607a32e126fa58d8f",
+      "occurrences": 0,
+      "rel30_counts": {},
+      "rel30_exact": 0,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 0,
+      "integrated_diagnostic": 0
+    },
+    {
+      "lesson": "IBM-007",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/quantum-channels/quantum-channel-basics.ipynb",
+      "source_sha256": "6fede816d919818114fd89015795132408202661127686a6d92efed0f27f8fdd",
+      "occurrences": 193,
+      "rel30_counts": {
+        "exact": 190,
+        "diagnostic": 3
+      },
+      "rel30_exact": 190,
+      "rel30_diagnostic": 3,
+      "integrated_exact": 187,
+      "integrated_diagnostic": 6
+    },
+    {
+      "lesson": "IBM-008",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/quantum-channels/representations-of-channels.ipynb",
+      "source_sha256": "23dc8a0e8a4767010b3d9e402aad510df0539da6980048cef830a6b85efab6b7",
+      "occurrences": 166,
+      "rel30_counts": {
+        "exact": 145,
+        "diagnostic": 21
+      },
+      "rel30_exact": 145,
+      "rel30_diagnostic": 21,
+      "integrated_exact": 142,
+      "integrated_diagnostic": 24
+    },
+    {
+      "lesson": "IBM-009",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/quantum-channels/representation-equivalence.ipynb",
+      "source_sha256": "e2a20c467250d1ec1e01454b882a1e182450230999c471767c57938990b03f3f",
+      "occurrences": 198,
+      "rel30_counts": {
+        "exact": 180,
+        "diagnostic": 18
+      },
+      "rel30_exact": 180,
+      "rel30_diagnostic": 18,
+      "integrated_exact": 179,
+      "integrated_diagnostic": 19
+    },
+    {
+      "lesson": "IBM-010",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/general-measurements/introduction.ipynb",
+      "source_sha256": "981fd84abc72f73d4d7d3cbed614527318d85888ac5f29b1d8733fd23321b493",
+      "occurrences": 0,
+      "rel30_counts": {},
+      "rel30_exact": 0,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 0,
+      "integrated_diagnostic": 0
+    },
+    {
+      "lesson": "IBM-011",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/general-measurements/formulations-of-measurements.ipynb",
+      "source_sha256": "f7a4df41bb0ba245b6e52a62b059703c376a9a5d695e6f33e8fb3dbecf7c6bf6",
+      "occurrences": 222,
+      "rel30_counts": {
+        "exact": 209,
+        "diagnostic": 13
+      },
+      "rel30_exact": 209,
+      "rel30_diagnostic": 13,
+      "integrated_exact": 203,
+      "integrated_diagnostic": 19
+    },
+    {
+      "lesson": "IBM-012",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/general-measurements/naimark-theorem.ipynb",
+      "source_sha256": "c2b02c7509cf90b32f9330131c341ec26ef502c0c2c7b9e24818e51ebc119f62",
+      "occurrences": 126,
+      "rel30_counts": {
+        "exact": 126
+      },
+      "rel30_exact": 126,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 121,
+      "integrated_diagnostic": 5
+    },
+    {
+      "lesson": "IBM-013",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/general-measurements/discrimination-and-tomography.ipynb",
+      "source_sha256": "afd353deba6a4252c1cb7a50db286c74041ddaf3363bd95cb9f7b0c84e18c0a8",
+      "occurrences": 161,
+      "rel30_counts": {
+        "exact": 151,
+        "diagnostic": 10
+      },
+      "rel30_exact": 151,
+      "rel30_diagnostic": 10,
+      "integrated_exact": 148,
+      "integrated_diagnostic": 13
+    },
+    {
+      "lesson": "IBM-014",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/purifications-and-fidelity/introduction.ipynb",
+      "source_sha256": "93f944ac1522d9ca2561b310b1c5812e25ad970761af9016601165ff88b97b51",
+      "occurrences": 3,
+      "rel30_counts": {
+        "exact": 3
+      },
+      "rel30_exact": 3,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 3,
+      "integrated_diagnostic": 0
+    },
+    {
+      "lesson": "IBM-015",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/purifications-and-fidelity/purifications.ipynb",
+      "source_sha256": "d68db5ef75dfa73cab258f3858fa066e2c27e1eda0993ac188fea8dca39b7e0e",
+      "occurrences": 334,
+      "rel30_counts": {
+        "exact": 312,
+        "diagnostic": 22
+      },
+      "rel30_exact": 312,
+      "rel30_diagnostic": 22,
+      "integrated_exact": 310,
+      "integrated_diagnostic": 24
+    },
+    {
+      "lesson": "IBM-016",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/general-formulation-of-quantum-information/purifications-and-fidelity/fidelity.ipynb",
+      "source_sha256": "41e99c6e8a3beb8a3c7f37e0c474b495869dd510e4892a656fe2eb347e970ef7",
+      "occurrences": 156,
+      "rel30_counts": {
+        "exact": 146,
+        "diagnostic": 10
+      },
+      "rel30_exact": 146,
+      "rel30_diagnostic": 10,
+      "integrated_exact": 136,
+      "integrated_diagnostic": 20
+    },
+    {
+      "lesson": "IBM-017",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/introduction.ipynb",
+      "source_sha256": "eb5a193e298e9c65e694be6ae7b9d3c1e9d72ce1cdb031ca47d47fe28ef3cd68",
+      "occurrences": 0,
+      "rel30_counts": {},
+      "rel30_exact": 0,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 0,
+      "integrated_diagnostic": 0
+    },
+    {
+      "lesson": "IBM-018",
+      "source": "https://github.com/Qiskit/documentation/blob/079769d205eb3b60e077820060274c7b0359c123/learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/query-model-of-computation.ipynb",
+      "source_sha256": "53ff87ea24a13657dc87d633abb0736efa5e18e87dbbec57a0e3414c6d895217",
+      "occurrences": 59,
+      "rel30_counts": {
+        "exact": 59
+      },
+      "rel30_exact": 59,
+      "rel30_diagnostic": 0,
+      "integrated_exact": 58,
+      "integrated_diagnostic": 1
+    }
+  ],
+  "ibm026_027": [
+    {
+      "lesson": "IBM026",
+      "source": "https://github.com/Qiskit/documentation/blob/f842259423a7adc9adeafd54153cdb5d3c5b680b/learning/courses/fundamentals-of-quantum-algorithms/phase-estimation-and-factoring/introduction.ipynb",
+      "sha256": "ce4e2e6a9fa01f1d6a65551f0dff19740e524620bb41c434f9bd9e3f1f310787",
+      "rows": 0,
+      "rel30_exact": 0,
+      "rel30_diagnostic": 0,
+      "regressions": []
+    },
+    {
+      "lesson": "IBM027",
+      "source": "https://github.com/Qiskit/documentation/blob/f842259423a7adc9adeafd54153cdb5d3c5b680b/learning/courses/fundamentals-of-quantum-algorithms/phase-estimation-and-factoring/phase-estimation-problem.ipynb",
+      "sha256": "64df86108de2261d346c56c7b6ea16ac70058718e16207075b4f47d89e069e12",
+      "rows": 97,
+      "rel30_exact": 97,
+      "rel30_diagnostic": 0,
+      "regressions": []
+    }
+  ]
+}
