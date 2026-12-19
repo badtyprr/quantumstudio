@@ -1,0 +1,873 @@
+{
+  "release_tag": "checkpoint-8ec1f2ed",
+  "total_qbraid_notebooks": 38,
+  "local_corpus_verified": 35,
+  "with_dev13_contract": 30,
+  "with_external_or_platform_boundaries": 29,
+  "qb009_check": {
+    "checked": true,
+    "notebook_sha256": "eea3ace95ea4cf2cee1baf72559efe81ee6232ec83f913d8fd7bf07a07c2d140",
+    "total_cells": 13,
+    "code_cells": 11
+  },
+  "notebooks": [
+    {
+      "id": "QB-001",
+      "path": "PyQASM-Examples/deutsch_josza_unroll.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/PyQASM-Examples/deutsch_josza_unroll.ipynb",
+      "local_corpus": {
+        "sha256": "a91a11fbe445b73631fecf42ea4d2aebba35f2eeeb6691898373dec514528f14",
+        "cells": 9,
+        "code_cells": 6,
+        "markdown_cells": 3
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb001.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb001/README.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P1 / AUD-01; all nine original cells preserved and six code cells executed; original/unrolled QASM pass four native checks; [evidence and explicit limits](learning-evidence/dev13/qb001/README.md); broader acceptance, CI and release remain open."
+    },
+    {
+      "id": "QB-002",
+      "path": "PyQASM-Examples/qasm_processing.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/PyQASM-Examples/qasm_processing.ipynb",
+      "local_corpus": {
+        "sha256": "4a82502bb158e79847b569785edbd470ce9d03b80773558ebb6d4996b1eba546",
+        "cells": 32,
+        "code_cells": 21,
+        "markdown_cells": 11
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb002.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb002/README.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P1 / AUD-01; all 32 original cells preserved and 21 code cells executed; [transformation/state/native evidence and source-count discrepancy](learning-evidence/dev13/qb002/README.md); broader acceptance, CI and release remain open."
+    },
+    {
+      "id": "QB-003",
+      "path": "PyQASM-Examples/qasm_unroll.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/PyQASM-Examples/qasm_unroll.ipynb",
+      "local_corpus": {
+        "sha256": "ead11c7785b8996b8386fac69c63a710ef8bb2742533db14ca3bacd21f8536d4",
+        "cells": 9,
+        "code_cells": 6,
+        "markdown_cells": 3
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb003.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb003/README.md",
+        "learning-evidence/QB-003.md"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P1 / AUD-01; original nine-cell/six-code notebook executed unchanged; authored 1,024-basis adder audit passes. Initial-reset exact timeout resolved; clean native revision ae30847d2 passes 94 tests with one skip and four original/unrolled adder checks; source distribution verified. Notebook replay retains 29,295 unchanged environment files. CI/package/GUI/release and broader acceptance remain open; [notebook and reset evidence](learning-evidence/dev13/qb003/README.md), [historical release](learning-evidence/QB-003.md)."
+    },
+    {
+      "id": "QB-004",
+      "path": "qBraid-Algorithms/bernstein_vazirani.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Algorithms/bernstein_vazirani.ipynb",
+      "local_corpus": {
+        "sha256": "9a9ed236328a272a4858f5ac6af1019c8857eeee4fbf41544bf01bb140d34cce",
+        "cells": 33,
+        "code_cells": 17,
+        "markdown_cells": 16
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb004.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb004/README.md",
+        "learning-evidence/QB-004.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P1 / AUD-01; partial cell audit; released module export/reimport; nested cross-editor acceptance passed on published checkpoint c5a456cd; [selected local notebook execution](learning-evidence/dev13/qb004/README.md) passes 11 original cells with an explicit Windows adapter, independent program-state checks and 64 native generated-module controls; whole-notebook/cloud execution remains DEV-13/15; [evidence](learning-evidence/QB-004.md)."
+    },
+    {
+      "id": "QB-005",
+      "path": "qBraid-Algorithms/qft.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Algorithms/qft.ipynb",
+      "local_corpus": {
+        "sha256": "bc648239a475fbfead15b185e201e821498369ff5d133ba928603bb1319fc3d3",
+        "cells": 31,
+        "code_cells": 17,
+        "markdown_cells": 14
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb005.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb005/README.md",
+        "learning-evidence/QB-005.md"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P1 / AUD-01; partial source audit; numerical unitary checks passed. Full imported inverse-QFT exact measurement execution and GUI result handling passed in REL-13; the historical timeout is resolved. [Selected local Python execution](learning-evidence/dev13/qb005/README.md) passes 12 original cells with an explicit Windows adapter and independent Fourier checks on 32 basis inputs; provider/submission/results/histogram cells and complete notebook workflow remain unverified; [evidence](learning-evidence/QB-005.md)."
+    },
+    {
+      "id": "QB-006",
+      "path": "qBraid-Algorithms/qpe.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Algorithms/qpe.ipynb",
+      "local_corpus": {
+        "sha256": "cf52622e2ca5abcdf2e93ef055543c093fca44810b3d2c09e0e9d56c8b882b06",
+        "cells": 31,
+        "code_cells": 16,
+        "markdown_cells": 15
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb006.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb006/README.md",
+        "learning-evidence/QB-006.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P1 / AUD-01; original three-counting-qubit program passes shipped exact execution and eight-probability reference checks; external generator still omits eigenstate preparation, so the intended notebook result remains unverified; original and diagnostic sampling recorded; [selected local notebook execution](learning-evidence/dev13/qb006/README.md) runs nine original cells and explicitly reports intended-algorithm failure while preserving the preparation omission; [evidence](learning-evidence/QB-006.md)."
+    },
+    {
+      "id": "QB-007",
+      "path": "qBraid-Algorithms/cirq_vqe.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Algorithms/cirq_vqe.ipynb",
+      "local_corpus": {
+        "sha256": "221d531613cbf4f74db1f9df4faf2c28d462c13480f28b5b559ec2ffc0f1697d",
+        "cells": 33,
+        "code_cells": 21,
+        "markdown_cells": 12
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb007.json",
+      "has_cpu_variant": true,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev12/ml-audit.md",
+        "learning-evidence/dev13/qb007-cpu/README.md",
+        "learning-evidence/dev13/qb007-cpu/full-state.json"
+      ],
+      "external_or_platform_boundaries": [
+        "gpu_runtime_unavailable_on_windows_host"
+      ],
+      "summary": "P1 / AUD-01; full audit pending; selected finite manual-adaptation evidence: [DEV-12](learning-evidence/dev12/ml-audit.md); whole-source audit remains pending. [Original CPU route](learning-evidence/dev13/qb007-cpu/README.md) executes 18 unchanged cells including the 25-qubit, 10,000-shot workload; a seeded 25-qubit circuit now matches all 33,554,432 independent amplitude values up to global phase. [Full-state results](learning-evidence/dev13/qb007-cpu/full-state.json). GPU construction/benchmark and speedup remain excluded, and no ground-state optimization is claimed."
+    },
+    {
+      "id": "QB-008",
+      "path": "qBraid-Algorithms/ibm_batch_jobs_grovers.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Algorithms/ibm_batch_jobs_grovers.ipynb",
+      "local_corpus": {
+        "sha256": "8e728d49ca432accd2765b9411e37cd6102dd9aca1b9546cf3f01e435d0981da",
+        "cells": 16,
+        "code_cells": 9,
+        "markdown_cells": 7
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb008.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb008/README.md"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P1 / AUD-01; original local branch verified (nine code cells, two owned-kernel runs, eight separate native checks); provider/linked-material/editor/package/release audit pending; evidence: [QB-008 local notebook](learning-evidence/dev13/qb008/README.md)."
+    },
+    {
+      "id": "QB-009",
+      "path": "qBraid-SDK/bell_circuit_examples.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/bell_circuit_examples.ipynb",
+      "local_corpus": {
+        "sha256": "eea3ace95ea4cf2cee1baf72559efe81ee6232ec83f913d8fd7bf07a07c2d140",
+        "cells": 13,
+        "code_cells": 11,
+        "markdown_cells": 2
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-009",
+        "supported_locally": "PyQIR SimpleModule IR/bitcode import and OpenQASM 3 Bell circuit import",
+        "recorded_unsupported": "Live qBraidProvider remote QIR simulator submission (requires API key); PennyLane/PyQuil/CUDA-Q optional frontends on Windows"
+      },
+      "evidence_links": [],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; cell 1 ran locally. Extracted Qiskit, Cirq and Stim constructions produced Bell states, and the cell 8 QASM literal passed native exact and sampled checks. The cell 11 PyQIR module imports with two measurements and zero recorded outputs. The native worker returned the empty bitstring with probability 1 and on all 10,000 shots. Provider jobs and full notebook verification remain open. [PyQIR regression test](../windows/dev13-notebooks/test_qir_import.py)."
+    },
+    {
+      "id": "QB-010",
+      "path": "qBraid-SDK/qbraid_sdk_devices.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/qbraid_sdk_devices.ipynb",
+      "local_corpus": {
+        "sha256": "668481d0cfdd2820f08bdc65d5f8d7997674b26ffe4ca9bb1ca93e3220bd4f78",
+        "cells": 12,
+        "code_cells": 5,
+        "markdown_cells": 7
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb010-device-discovery.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; original cells 1, 2 and 4 passed with Windows shell quoting adapted for offline pip. Device discovery in cell 6 failed authentication. Live inventory and cell 8 metadata remain open. [Execution evidence](learning-evidence/dev13/qb010-device-discovery.json)."
+    },
+    {
+      "id": "QB-011",
+      "path": "qBraid-SDK/qbraid_sdk_transpiler.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/qbraid_sdk_transpiler.ipynb",
+      "local_corpus": {
+        "sha256": "c73d5506ff10a778ca044fca6bb91430849df02c7e796ae99f323cf50ffe3f71",
+        "cells": 25,
+        "code_cells": 15,
+        "markdown_cells": 10
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb011.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb011-notebook-route.json",
+        "learning-evidence/dev13/transpiler-notebooks.json"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P2 / AUD-04; all 15 original code cells passed with PyQASM 1.4.0, including the PyQuil path and ten-qubit matrix comparison. The public notebook command ran all 15 original cells in a fresh offline installation, verified all six conversion stages and compared every final operator entry. Packaged delivery and release verification remain open. [Public command evidence](learning-evidence/dev13/qb011-notebook-route.json). [Evidence](learning-evidence/dev13/transpiler-notebooks.json)."
+    },
+    {
+      "id": "QB-012",
+      "path": "qBraid-SDK/qbraid_sdk_transpiler_braket_qiskit.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/qbraid_sdk_transpiler_braket_qiskit.ipynb",
+      "local_corpus": {
+        "sha256": "aa019f44a5dbcda11cb7a2307a2ceeb019a86ad84bee9b0568be024c1b9838c1",
+        "cells": 14,
+        "code_cells": 10,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb012.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb012-notebook-route.json",
+        "learning-evidence/dev13/transpiler-notebooks.json"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P2 / AUD-04; all ten original code cells passed with PyQASM 1.3.0, including both conversion graphs and the custom conversion. Both converted operators passed separate full-matrix checks. The public qb012 notebook command passed in a fresh offline installation of 117 pinned distributions. Both graph images were saved and both observed routes passed the full-matrix check. Packaged delivery verification remains open. [Notebook command evidence](learning-evidence/dev13/qb012-notebook-route.json). [Evidence](learning-evidence/dev13/transpiler-notebooks.json)."
+    },
+    {
+      "id": "QB-013",
+      "path": "qBraid-SDK/qbraid_sdk_transpiler_cirq_stim.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/qbraid_sdk_transpiler_cirq_stim.ipynb",
+      "local_corpus": {
+        "sha256": "5b5ae29f1a5813111d1474d60a13aac6c06c2ef1904f75de73ec75a7224c8145",
+        "cells": 24,
+        "code_cells": 17,
+        "markdown_cells": 7
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb013.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb013-runtime-replay/README.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P2 / AUD-04; full audit pending; evidence: [original notebook runtime replay](learning-evidence/dev13/qb013-runtime-replay/README.md); finite execution passed, delivery gates pending."
+    },
+    {
+      "id": "QB-014",
+      "path": "qBraid-SDK/qbraid_visualization.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-SDK/qbraid_visualization.ipynb",
+      "local_corpus": {
+        "sha256": "c2231836e666d1776e0e2700ed32d8d8c0138ebcd5f4c087255068020cac3b97",
+        "cells": 18,
+        "code_cells": 8,
+        "markdown_cells": 10
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb014-visualization.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; original circuit drawings and conversion graph rendered. Provider authentication failed at device lookup. The original plotting cells rendered counts and probabilities from an adapted local simulator run. Live provider results and delivery remain open. [Execution evidence](learning-evidence/dev13/qb014-visualization.json)."
+    },
+    {
+      "id": "QB-015",
+      "path": "qBraid-QIR/autoqasm_deutsch_jozsa.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/autoqasm_deutsch_jozsa.ipynb",
+      "local_corpus": {
+        "sha256": "b7b1ed883412dc54375ae4fbbae533dde6a14782077d12d0a8d50865c34dddfd",
+        "cells": 23,
+        "code_cells": 10,
+        "markdown_cells": 13
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb015.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-015",
+        "supported_locally": "Unchanged generated OpenQASM 3 Deutsch-Jozsa execution (constant 0000 and balanced 1000)",
+        "recorded_unsupported": "Original generated QIR files declare 4 result slots but record out-of-bounds slot 4 (explicitly rejected as QIR_STATIC_ID:result)"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/qb015/README.md",
+        "learning-evidence/dev13/qb015/autoqasm-route.md",
+        "learning-evidence/dev14-static-qir-import.md"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials",
+        "upstream_source_qir_defect_intentionally_rejected"
+      ],
+      "summary": "P2 / AUD-04; full audit pending; evidence: [finite mathematical audit and source discrepancies](learning-evidence/dev13/qb015/README.md); [selected AutoQASM construction and failure diagnostics](learning-evidence/dev13/qb015/autoqasm-route.md) execute four original cells; [unchanged generated OpenQASM passes native execution](learning-evidence/dev14-static-qir-import.md), while the original QIR/provider workflow remains open."
+    },
+    {
+      "id": "QB-016",
+      "path": "qBraid-QIR/qbraid_qir_sim_batch_jobs.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/qbraid_qir_sim_batch_jobs.ipynb",
+      "local_corpus": {
+        "sha256": "b98d5095d707a0e19ec063a59bc0bff02aa75c134ef814406552d4c8b840a7f5",
+        "cells": 15,
+        "code_cells": 11,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb016.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-016",
+        "supported_locally": "Original OpenQASM 3 GHZ programs and native exact/sampled execution",
+        "recorded_unsupported": "Remote qBraid QIR simulator batch submission (requires API credentials)"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/qb016-batch.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; both original GHZ programs passed native exact and sampled execution. The circuit drawing and batch histogram were inspected with an adapted local Braket batch. Live provider workflow and delivery remain open. [Execution evidence](learning-evidence/dev13/qb016-batch.json)."
+    },
+    {
+      "id": "QB-017",
+      "path": "qBraid-QIR/qbraid_transpiler_braket_to_qir.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/qbraid_transpiler_braket_to_qir.ipynb",
+      "local_corpus": {
+        "sha256": "3218c387e39d34097dac521411e18206b4b906adba01a403575b7f3e9f82c9e7",
+        "cells": 14,
+        "code_cells": 8,
+        "markdown_cells": 6
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb017.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-017",
+        "supported_locally": "Explicit QIR_UNMEASURED_OUTPUT rejection of unmeasured Braket-to-QIR output records; measured control circuits",
+        "recorded_unsupported": "Default unmeasured record outputs are intentionally not repaired"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/qb017-qir.json"
+      ],
+      "external_or_platform_boundaries": [
+        "upstream_source_qir_defect_intentionally_rejected"
+      ],
+      "summary": "P2 / AUD-04; all eight original code cells executed and both conversion graphs were inspected. The generated module records unmeasured results 0 and 1. The importer rejected both text and bitcode at result 0. Original QIR semantic acceptance and delivery remain open. [Verification evidence](learning-evidence/dev13/qb017-qir.json)."
+    },
+    {
+      "id": "QB-018",
+      "path": "qBraid-QIR/qir_to_squin_conversion.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-QIR/qir_to_squin_conversion.ipynb",
+      "local_corpus": {
+        "sha256": "cc18a95943ff2196e1cc1103fab25862c9e5a15999172c3b764a12519f1014a6",
+        "cells": 19,
+        "code_cells": 12,
+        "markdown_cells": 7
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb018.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-018",
+        "supported_locally": "Squin conversion and QIR static input verification",
+        "recorded_unsupported": "Cloud simulator hardware execution remains external"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/qb018-squin.md"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P2 / AUD-04; full audit pending; evidence: [all-cell local Squin execution and explicit limits](learning-evidence/dev13/qb018-squin.md); review/CI/release pending."
+    },
+    {
+      "id": "QB-019",
+      "path": "qBraid-Runtime/aws_sim_qiskit_bernstein_vazirani.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/aws_sim_qiskit_bernstein_vazirani.ipynb",
+      "local_corpus": {
+        "sha256": "e3298ae7f90f277b16742ecf227945e8a9c41c603711afb9f10eef820ecaa0cd",
+        "cells": 22,
+        "code_cells": 13,
+        "markdown_cells": 9
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb019.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb019-bv.json",
+        "learning-evidence/dev13/qb019-public-run.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; eight original cells ran with an added local Aer simulation. The seven-bit result 1000011 matched all 100 Aer shots and both native checks on a Qiskit export. Provider discovery failed authentication. Setup, AWS execution and delivery remain open. [Execution evidence](learning-evidence/dev13/qb019-bv.json). The qb019 notebook contract now runs the original circuit and histogram with separately recorded local samples. All 100 shots gave 1000011, including the measured ancilla. [Verified public route](learning-evidence/dev13/qb019-public-run.json)."
+    },
+    {
+      "id": "QB-020",
+      "path": "qBraid-Runtime/ibm_quantum_jobs_with_runtime.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/ibm_quantum_jobs_with_runtime.ipynb",
+      "local_corpus": {
+        "sha256": "99fd282cde1b9be2e1a80e16864afbaf1c1b4944ae7c83d220fa6786223e2e69",
+        "cells": 23,
+        "code_cells": 12,
+        "markdown_cells": 11
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb020.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb020-local.json",
+        "learning-evidence/dev13/qb020-public-run.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; all 11 nonempty code cells ran with a simulator override. The ZZ expectation was 1.0 and both plots matched the 200 local shots. IBM hardware, provider jobs and delivery remain open. [Execution evidence](learning-evidence/dev13/qb020-local.json). The qb020 public runner repeated the simulator branch from both pinned source revisions and verified Bell coherence, 200 correlated shots, ZZ and both plot outputs. [Public runner results](learning-evidence/dev13/qb020-public-run.json)."
+    },
+    {
+      "id": "QB-021",
+      "path": "qBraid-Runtime/qbraid_pulser_pasqal.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_pulser_pasqal.ipynb",
+      "local_corpus": {
+        "sha256": "6e0aff466dd3a4e97c3d0dfd9da945621e7e5daba553af9d40cb319ae18910f4",
+        "cells": 6,
+        "code_cells": 4,
+        "markdown_cells": 2
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb021-qb022-local.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; extracted six-atom sequence constructed locally. Its 1,000 ns pulse and two QuTiP simulations were checked. Notebook setup, Azure Pasqal execution and delivery remain open. [Local evidence](learning-evidence/dev13/qb021-qb022-local.json)."
+    },
+    {
+      "id": "QB-022",
+      "path": "qBraid-Runtime/qbraid_runtime_batch_jobs.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_batch_jobs.ipynb",
+      "local_corpus": {
+        "sha256": "586ad421664e4fe76b172cdb80165efb55a8ec9a82bd2c648911a773e02e0c15",
+        "cells": 9,
+        "code_cells": 5,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb022.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb021-qb022-local.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; original Bell and GHZ constructions ran in an adapted two-circuit Aer batch. Both 100-shot histograms were inspected. Device discovery failed authentication. Setup, live batch support and delivery remain open. [Local evidence](learning-evidence/dev13/qb021-qb022-local.json)."
+    },
+    {
+      "id": "QB-023",
+      "path": "qBraid-Runtime/qbraid_runtime_bloqade_aquila.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_bloqade_aquila.ipynb",
+      "local_corpus": {
+        "sha256": "0ff2b015561e0bec4690422eb5a00db06d990d13f5c327a2f9b5054b614494f4",
+        "cells": 15,
+        "code_cells": 10,
+        "markdown_cells": 5
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb023-qb024-local.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; original program construction produced three local nine-atom simulations with ten shots each. The original histogram cell displayed the local counts. Setup, Aquila execution and delivery remain open. [Local evidence](learning-evidence/dev13/qb023-qb024-local.json)."
+    },
+    {
+      "id": "QB-024",
+      "path": "qBraid-Runtime/qbraid_runtime_qbraid_provider_aws_devices.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/qbraid_runtime_qbraid_provider_aws_devices.ipynb",
+      "local_corpus": {
+        "sha256": "421214ae6b2701d8bdd3c721741d17bd70a4709c617766dcf3f9472622565dd9",
+        "cells": 42,
+        "code_cells": 24,
+        "markdown_cells": 18
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb024.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb023-qb024-local.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; original Cirq and Qiskit Bell constructions passed statevector checks. Each converted Braket circuit produced only 00 and 11 over 1,000 local shots. Setup, AWS discovery, SV1, hardware jobs and delivery remain open. [Local evidence](learning-evidence/dev13/qb023-qb024-local.json)."
+    },
+    {
+      "id": "QB-025",
+      "path": "qBraid-Runtime/quobly_alloy_forge_quickstart.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/quobly_alloy_forge_quickstart.ipynb",
+      "local_corpus": {
+        "sha256": "d3e806a15eca86f9c7e92120faa3319b2b9639e2409f497015f2b436817cf66c",
+        "cells": 17,
+        "code_cells": 7,
+        "markdown_cells": 10
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb025.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb025-qb026-quobly.json"
+      ],
+      "external_or_platform_boundaries": [],
+      "summary": "P2 / AUD-04; ideal local references verified for the original Bell construction and extracted six-qubit GHZ function. Setup, Alloy Forge ideal and noisy jobs, and delivery remain open. [Verification evidence](learning-evidence/dev13/qb025-qb026-quobly.json)."
+    },
+    {
+      "id": "QB-026",
+      "path": "qBraid-Runtime/quobly_ghz_noise_benchmark.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-Runtime/quobly_ghz_noise_benchmark.ipynb",
+      "local_corpus": {
+        "sha256": "70f423daefc2bd11bd6ceec060efdac19298e019b0486ee01b9111e221c4a4fb",
+        "cells": 17,
+        "code_cells": 8,
+        "markdown_cells": 9
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb026.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb025-qb026-quobly.json",
+        "learning-evidence/dev13/qb026-cache-runs.json",
+        "learning-evidence/dev13/public-aer-lessons.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; six original cells replayed the pinned cache. Independent checks reproduced the GHZ population, leakage and Hellinger fidelity from the counts for all 16 rows. Setup, device metadata, live benchmark and delivery remain open. [Verification evidence](learning-evidence/dev13/qb025-qb026-quobly.json). The public qb026 runner reproduces the published table and plot from both notebook revisions. It verifies the cache hash and recalculates every reported population, leakage and fidelity from counts. [Source runs](learning-evidence/dev13/qb026-cache-runs.json). The reviewed notebook route also runs on Windows and Linux with publicly downloadable dependencies. [Cross-platform results](learning-evidence/dev13/public-aer-lessons.json)."
+    },
+    {
+      "id": "QB-027",
+      "path": "Provider-Jobs/qbraid_runtime_braket_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_braket_provider.ipynb",
+      "local_corpus": {
+        "sha256": "475fd081135e5611fceb1f362a4845657251f948fda73ad51bfb55e5814fc090",
+        "cells": 10,
+        "code_cells": 6,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb027.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb027-qb029-providers.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The original Braket Bell circuit ran locally for 100 shots and its histogram matched the counts. Setup, AWS discovery, SV1 submission and delivery remain open. [Verification evidence](learning-evidence/dev13/qb027-qb029-providers.json)."
+    },
+    {
+      "id": "QB-028",
+      "path": "Provider-Jobs/qbraid_runtime_ionq_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_ionq_provider.ipynb",
+      "local_corpus": {
+        "sha256": "08b3dce01a00fadb7897ff3baa49af2261c6e25f0ad1ca059836ffec4e3127a6",
+        "cells": 8,
+        "code_cells": 6,
+        "markdown_cells": 2
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb028.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb027-qb029-providers.json",
+        "learning-evidence/dev13/qb028-qb029-header-controls.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The local drawer rejected the original QASM header. With a QASM 3.0 header the circuit rendered, and the histogram matched 100 local shots. Setup, IonQ submission and delivery remain open. [Verification evidence](learning-evidence/dev13/qb027-qb029-providers.json). The notebook runner now executes the original program-definition cell, verifies the version diagnostic, and checks the corrected Bell state and 100 local shots. [Notebook runs](learning-evidence/dev13/qb028-qb029-header-controls.json)."
+    },
+    {
+      "id": "QB-029",
+      "path": "Provider-Jobs/qbraid_runtime_oqc_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_oqc_provider.ipynb",
+      "local_corpus": {
+        "sha256": "8c4e6a9e6ba7c0ca43737e98b456dd2e5e9e1bdb99952fe986fc74f4806d8eb0",
+        "cells": 10,
+        "code_cells": 6,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb029.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb027-qb029-providers.json",
+        "learning-evidence/dev13/qb028-qb029-header-controls.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The local parser rejected the original QASM header. With a QASM 3.0 header the histogram matched 100 local shots. Setup, OQC discovery, hardware execution and delivery remain open. [Verification evidence](learning-evidence/dev13/qb027-qb029-providers.json). The notebook runner now executes the original program-definition cell, verifies the version diagnostic, and checks the corrected Bell state and 100 local shots. [Notebook runs](learning-evidence/dev13/qb028-qb029-header-controls.json)."
+    },
+    {
+      "id": "QB-030",
+      "path": "Provider-Jobs/qbraid_runtime_pasqal_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_pasqal_provider.ipynb",
+      "local_corpus": {
+        "sha256": "0a4c3302bf7d89f6e40b184fb0b0fb51807443f74d945ab23724d4be09e41414",
+        "cells": 10,
+        "code_cells": 6,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb030.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb030-qb033-providers.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The original one-atom pulse passed the local Pulser contract. Its histogram matched all 200 local excited-state samples. Setup, Pasqal device discovery, EMU_FREE and delivery remain open. [Verification evidence](learning-evidence/dev13/qb030-qb033-providers.json)."
+    },
+    {
+      "id": "QB-031",
+      "path": "Provider-Jobs/qbraid_runtime_qiskit_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_qiskit_provider.ipynb",
+      "local_corpus": {
+        "sha256": "67bf6c500057d145871e8549aabf60cbad6084904a4ccc51379b204315a654b8",
+        "cells": 10,
+        "code_cells": 6,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb031.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb030-qb033-providers.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The original Bell circuit passed a statevector check. Its histogram matched 100 local Qiskit shots. Setup, IBM discovery, Kingston execution and delivery remain open. [Verification evidence](learning-evidence/dev13/qb030-qb033-providers.json)."
+    },
+    {
+      "id": "QB-032",
+      "path": "Provider-Jobs/qbraid_runtime_quantinuum_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_quantinuum_provider.ipynb",
+      "local_corpus": {
+        "sha256": "f6ab8127957d977bb43ade4f63227512852ce2c950adf53fe515e3bf796c5535",
+        "cells": 10,
+        "code_cells": 6,
+        "markdown_cells": 4
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb032.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb030-qb033-providers.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The original pytket Bell circuit passed a statevector check after OpenQASM 2 conversion. Its histogram matched 100 local Qiskit shots. Setup, Nexus login, discovery, H1-1E execution and delivery remain open. [Verification evidence](learning-evidence/dev13/qb030-qb033-providers.json)."
+    },
+    {
+      "id": "QB-033",
+      "path": "Provider-Jobs/qbraid_runtime_rigetti_provider.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/Provider-Jobs/qbraid_runtime_rigetti_provider.ipynb",
+      "local_corpus": {
+        "sha256": "8423a941b6145ace8ba6e2242aeac13fabd8c3aeb815623126ba76d715ee5b1c",
+        "cells": 11,
+        "code_cells": 6,
+        "markdown_cells": 5
+      },
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb033.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb030-qb033-providers.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; The Qiskit importer rejected the original source because the standard gates were undeclared. Adding the standard-gate include in a local copy yielded the Bell probabilities and a histogram matching 100 local shots. Setup, Rigetti discovery, hardware execution and delivery remain open. [Verification evidence](learning-evidence/dev13/qb030-qb033-providers.json)."
+    },
+    {
+      "id": "QB-034",
+      "path": "qBraid-CUDAQ/cuda_quantum_qpu_benchmarking.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-CUDAQ/cuda_quantum_qpu_benchmarking.ipynb",
+      "local_corpus": {
+        "sha256": "e22d3caa13116b307f7132d1b51b81cc26027120015cab6276dc87dd1ec35705",
+        "cells": 21,
+        "code_cells": 10,
+        "markdown_cells": 11
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-034",
+        "supported_locally": "CUDA-Q 0.17 base-profile QIR IR/bitcode and OpenQASM exports for 2..5 qubit GHZ kernels",
+        "recorded_unsupported": "NVIDIA/qBraid remote GPU/QPU async submission and Windows native CUDA-Q runtime"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/cudaq-original-cpu.json",
+        "learning-evidence/dev13/qb034-benchmark.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials",
+        "cudaq_runtime_linux_only"
+      ],
+      "summary": "P2 / AUD-04; The original kernel body, scoring, table and plot ran with a local Qiskit gate adapter. All four widths scored 1.0 for ideal counts and 0.75 after flipping one measured bit in 25 of 100 shots. CUDA-Q 0.17 compiled the original GHZ kernel on Linux. Its four widths each scored 1.0 over 1,000 local CPU shots. Hosted simulator routing, hardware jobs, remote asynchronous results and delivery remain open. [Original kernel checks](learning-evidence/dev13/cudaq-original-cpu.json). [Verification evidence](learning-evidence/dev13/qb034-benchmark.json)."
+    },
+    {
+      "id": "QB-035",
+      "path": "qBraid-CUDAQ/cuda_quantum_quickstart.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/86787e1ba372facc224f925189755e69c479828b/qBraid-CUDAQ/cuda_quantum_quickstart.ipynb",
+      "local_corpus": {
+        "sha256": "4344899335b2dc8c6c4f5b7d8c83e2373c3c5cc529e15e3d18e4b4d202af863d",
+        "cells": 23,
+        "code_cells": 8,
+        "markdown_cells": 15
+      },
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": {
+        "id": "QB-035",
+        "supported_locally": "CUDA-Q 0.17 Bell and VQE ansatz QIR base-profile import and native exact/sampled rotation execution",
+        "recorded_unsupported": "Local target handle serialization (explicitly rejected) and remote async restore"
+      },
+      "evidence_links": [
+        "learning-evidence/dev13/cudaq-original-cpu.json",
+        "learning-evidence/dev13/qb035-quickstart.json",
+        "learning-evidence/dev14-qir-rotations.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials",
+        "cudaq_runtime_linux_only"
+      ],
+      "summary": "P2 / AUD-04; A local Qiskit adapter exercised the original Bell and ansatz kernel bodies. The 2,000 Bell shots had only the two expected outcomes. At angle 0.59 the statevector energy agreed with the analytic value, and independent Pauli measurements gave a sampled estimate. CUDA-Q 0.17 compiled the original Bell and ansatz kernels. Original synchronous sampling, asynchronous retrieval and energy estimation ran on qpp-cpu. The local backend rejected handle serialization in cell 15. qBraid execution, remote handle restoration and delivery remain open. [Original kernel checks](learning-evidence/dev13/cudaq-original-cpu.json). [Verification evidence](learning-evidence/dev13/qb035-quickstart.json). A static QIR translation of cell 17 reproduced the analytic energy at 0.59 radians. [Rotation checks](learning-evidence/dev14-qir-rotations.json)."
+    },
+    {
+      "id": "QB-036",
+      "path": "qBraid-Runtime/qbraid_gpu_sv_quickstart.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/4deeced918b79c10a4f7585fafbc65d4250dc6e7/qBraid-Runtime/qbraid_gpu_sv_quickstart.ipynb",
+      "local_corpus": null,
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb036.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb036-qb038-local.json",
+        "learning-evidence/aud02/qbraid-catalog-20261117.md",
+        "learning-evidence/dev13/qb036-qb038-ghz-routes.json",
+        "learning-evidence/dev13/public-aer-lessons.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; Verified local 3-qubit precision and seed controls, a 30-qubit GHZ via matrix-product-state simulation, and the ordered four-angle batch and distribution plot. Provider execution, metadata and full delivery remain open. [Local evidence](learning-evidence/dev13/qb036-qb038-local.json); [static discovery](learning-evidence/aud02/qbraid-catalog-20261117.md). The public notebook runner executes the original GHZ construction cell. Local checks verified the circuit drawing, measured wire order, and coherence and counts through 100 qubits. [Notebook runs](learning-evidence/dev13/qb036-qb038-ghz-routes.json). The reviewed notebook route also runs on Windows and Linux with publicly downloadable dependencies. [Cross-platform results](learning-evidence/dev13/public-aer-lessons.json)."
+    },
+    {
+      "id": "QB-037",
+      "path": "qBraid-Runtime/qbraid_gpu_tn_quickstart.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/4deeced918b79c10a4f7585fafbc65d4250dc6e7/qBraid-Runtime/qbraid_gpu_tn_quickstart.ipynb",
+      "local_corpus": null,
+      "has_dev13_contract": false,
+      "dev13_contract": null,
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb036-qb038-local.json",
+        "learning-evidence/aud02/qbraid-catalog-20261117.md"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; Verified the 100-qubit GHZ and the ordered 50/100/200/400-qubit batch locally. For the 16-qubit mirror, CPU Aer gave 1000/1000 all-zero shots with an unrestricted MPS and 221/1000 and 40/1000 at bond dimensions 4 and 2. Provider execution, metadata and full delivery remain open. [Local evidence](learning-evidence/dev13/qb036-qb038-local.json); [static discovery](learning-evidence/aud02/qbraid-catalog-20261117.md)."
+    },
+    {
+      "id": "QB-038",
+      "path": "qBraid-Runtime/qperfect_mimiq_quickstart.ipynb",
+      "url": "https://github.com/qBraid/qbraid-lab-demo/blob/4deeced918b79c10a4f7585fafbc65d4250dc6e7/qBraid-Runtime/qperfect_mimiq_quickstart.ipynb",
+      "local_corpus": null,
+      "has_dev13_contract": true,
+      "dev13_contract": "windows/dev13-notebooks/contracts/qb038.json",
+      "has_cpu_variant": false,
+      "dev14_ledger": null,
+      "evidence_links": [
+        "learning-evidence/dev13/qb036-qb038-local.json",
+        "learning-evidence/aud02/qbraid-catalog-20261117.md",
+        "learning-evidence/dev13/qb036-qb038-ghz-routes.json",
+        "learning-evidence/dev13/public-aer-lessons.json"
+      ],
+      "external_or_platform_boundaries": [
+        "cloud_provider_or_hardware_credentials"
+      ],
+      "summary": "P2 / AUD-04; Verified local GHZ sampling at 3 and 100 qubits, including an Aer bond-dimension-32 control. Both plotting cells reproduced the ordered 12-angle sweep or its specified subset. Provider execution, metadata and full delivery remain open. [Local evidence](learning-evidence/dev13/qb036-qb038-local.json); [static discovery](learning-evidence/aud02/qbraid-catalog-20261117.md). The public notebook runner executes the original GHZ construction cell. Local checks verified the circuit drawing, measured wire order, and coherence and counts through 100 qubits. [Notebook runs](learning-evidence/dev13/qb036-qb038-ghz-routes.json). The reviewed notebook route also runs on Windows and Linux with publicly downloadable dependencies. [Cross-platform results](learning-evidence/dev13/public-aer-lessons.json)."
+    }
+  ]
+}

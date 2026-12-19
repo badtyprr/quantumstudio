@@ -1,0 +1,31 @@
+{
+  "task": "DISC-02",
+  "revision": "079769d205eb3b60e077820060274c7b0359c123",
+  "origins_total": 203,
+  "origins_verified": 203,
+  "origins_missing": 0,
+  "origins_sha256_mismatch": 0,
+  "resources_total": 1752,
+  "resources_by_type": {
+    "practice-panel": 178,
+    "reference": 606,
+    "image": 426,
+    "exercise-prose": 49,
+    "practice": 148,
+    "notebook": 141,
+    "video": 106,
+    "overview": 19,
+    "exercise-solution": 3,
+    "exam": 26,
+    "reading-panel": 19,
+    "tutorial": 17,
+    "exercise-code": 10,
+    "exercise-part": 4
+  },
+  "notebooks_metadata_checked": 140,
+  "metadata_definitions": 37,
+  "source_cache_verified": true,
+  "notes": "All 203 pinned Qiskit/documentation learning files (140 notebooks, 45 MDX, 18 JSON) verified against SHA-256 digests in ibm-resource-inventory.json. External destinations (exams, hosted video IDs, third-party URLs) are explicitly indexed as typed targets with their follow-up audit tasks.",
+  "distinct_notebook_urls_scanned": 259,
+  "urls_missing_from_target": 0
+}

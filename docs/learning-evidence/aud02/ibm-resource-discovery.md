@@ -84,3 +84,7 @@ by the preceding chemistry tutorial. [Circuit replay](fe4n2-circuit-replay.json)
 [Publisher installation guide](https://docs.quantinuum.com/inquanto/introduction/installation.html).
 
 To repeat the circuit checks, give the [replay script](replay-fe4n2-circuit.py) the saved publisher HTML and the path to the packaged quantum-worker.exe. The script checks the source digest before reading the circuit. Use an environment with NumPy, pytket and Qiskit.
+
+## DISC-02 verification on REL-30 (2026-12-19)
+
+All 203 pinned Qiskit/documentation source files (140 notebooks, 45 MDX pages, and 18 JSON files) at revision `079769d205eb3b60e077820060274c7b0359c123` were verified by SHA-256 against `ibm-resource-inventory.json` (`0` missing, `0` mismatched). All 1,752 typed resource targets and all 37 notebook metadata definitions across the 140 notebooks are accounted for. An independent URL scan across all Markdown cells of the 140 notebooks found 259 distinct `http://`/`https://` URLs; `0` were missing from `resources[].target`. External destinations (exams, hosted video IDs, and third-party web resources) remain explicitly classified as typed follow-up targets. See [DISC-02 verification](../rel30/disc02-verification.json).

@@ -1,0 +1,38 @@
+{
+  "release_tag": "checkpoint-8ec1f2ed",
+  "worker_sha256": "8daa99741f292e6bc77ae0f88c17c53801394cf8668fe4dd5c7294acadaf546f",
+  "lessons": {
+    "IBM-019": {
+      "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/deutsch-algorithm.ipynb",
+      "notebook_sha256": "e7dbe4d7175edf2376dc598021245b7308ac9d401fcb083b356b3072a06fef27",
+      "script": "docs/learning-evidence/aud01/replay-ibm019-formulas.py",
+      "exit_code": 0,
+      "stdout": "Passed 69 source formulas, 195 binding checks and 20 circuit checks",
+      "stderr": ""
+    },
+    "IBM-020": {
+      "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/deutsch-jozsa-algorithm.ipynb",
+      "notebook_sha256": "eb5801cde14e135802785c00092569b141deba7f3c091550b0ef0826654fc0a4",
+      "script": "docs/learning-evidence/aud01/replay-ibm020-formulas.py",
+      "exit_code": 0,
+      "stdout": "Verified 168 source formulas and 443 bound results.",
+      "stderr": ""
+    },
+    "IBM-021": {
+      "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-query-algorithms/simon-algorithm.ipynb",
+      "notebook_sha256": "2a53c7740281662c4c68fd9b3a9492c3615ea3bbfead3c0d3cce9f2fab698f7a",
+      "script": "docs/learning-evidence/aud01/replay-ibm021-formulas.py",
+      "exit_code": 0,
+      "stdout": "Verified 174 inputs covering 177 occurrences and 462 bound results.",
+      "stderr": ""
+    },
+    "IBM-024": {
+      "notebook": "learning/courses/fundamentals-of-quantum-algorithms/quantum-algorithmic-foundations/measuring-computational-cost.ipynb",
+      "notebook_sha256": "554cc9694595ec167fb501776310e6bfdfe0a87a5c638d2c79ba8a4fdf09bbcd",
+      "script": "docs/learning-evidence/aud01/replay-ibm024-formulas.py",
+      "exit_code": 0,
+      "stdout": "Verified 170 source formulas and 278 bound results.",
+      "stderr": ""
+    }
+  }
+}
